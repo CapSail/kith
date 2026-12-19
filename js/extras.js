@@ -248,40 +248,58 @@ K.Hints = {
   }
 };
 
-// ================= "Get the app" card (browser only, hidden once installed) =================
-K.GetApp = {
-  deferred: null,
-  installed: function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; },
-  inClaude: function () { return /claude|anthropic|claudeusercontent/.test(location.hostname) || location.protocol !== 'https:'; },
-  ios: function () { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); },
-  can: function () { return !K.GetApp.installed() && !K.GetApp.inClaude(); },
-  steps: function () {
-    if (K.GetApp.ios()) return 'On iPhone: tap Share <b class="ic">⬆︎</b> at the bottom of Safari, then <b>Add to Home Screen</b>.';
-    return 'Tap <b>⋮</b> at the top right of Chrome, then <b>Install app</b> (or Add to home screen).';
-  },
-  render: function (force) {
-    var el = $('getApp'); if (!el) return;
-    var snoozed = false; try { snoozed = Date.now() < +(localStorage.getItem('kith.getapp.snooze') || 0); } catch (e) { }
-    if (!K.GetApp.can() || (snoozed && !force)) { el.hidden = true; return; }
-    el.hidden = false;
-    var btn = $('getAppBtn'), txt = $('getAppText');
-    if (K.GetApp.deferred) { btn.hidden = false; txt.textContent = 'One tap puts Kith on your home screen. It plays offline.'; }
-    else { btn.hidden = true; txt.innerHTML = K.GetApp.steps(); }
-  },
-  install: function () {
-    var d = K.GetApp.deferred; if (!d) return;
-    d.prompt();
-    d.userChoice.then(function () { K.GetApp.deferred = null; K.GetApp.render(); }).catch(function () { });
-  },
-  menuEntry: function () {
-    if (!K.GetApp.can()) return '';
-    return '<button data-m="getapp">📲 Get the app<small>Put Kith on your home screen</small></button>';
-  },
-  open: function () {
-    if (K.GetApp.deferred) { K.GetApp.install(); return; }
-    K.UI.overlay('Get the app', '<div class="rec"><img alt="" src="icon-192.png" style="width:48px;height:48px;border-radius:12px"><div>Kith on your home screen<small>Opens full screen and plays offline. Your island stays on this phone.</small></div></div><p>' + K.GetApp.steps() + '</p>');
-  }
+// ================= install card (works for any browser; hidden once installed) =================
+var GA = K.GetApp = { deferred: null, mode: '' };
+GA.UA = navigator.userAgent;
+GA.installed = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+GA.inClaude = function () { return /claude|anthropic|claudeusercontent/.test(location.hostname) || location.protocol !== 'https:'; };
+GA.ios = /iphone|ipad|ipod/i.test(GA.UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+GA.android = /android/i.test(GA.UA);
+GA.inApp = /FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|Twitter|Snapchat|TikTok|musical_ly|BytedanceWebview|LinkedInApp|Pinterest|GSA\/|; wv\)/i.test(GA.UA);
+GA.iosSafari = GA.ios && !GA.inApp && /Safari/i.test(GA.UA) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(GA.UA);
+GA.can = function () { return !GA.installed() && !GA.inClaude(); };
+GA.home = function () { return location.origin + location.pathname; };
+// what the card says and does, for this browser
+GA.content = function () {
+  if (GA.deferred) return { mode: 'prompt', btn: '📲 Install Kith', txt: 'Full screen, works offline, one tap from your home screen.' };
+  if (GA.inApp && GA.android) return { mode: 'intent', btn: '🌐 Open in my browser', txt: 'This app\'s built-in browser can\'t install. Open Kith in your normal browser, then tap Install.' };
+  if (GA.inApp && GA.ios) return { mode: 'safari', btn: '🧭 Open in Safari', txt: 'This app\'s built-in browser can\'t install. Tap below to open Safari. If nothing happens, tap <b>•••</b> or <b>⬆︎</b> and choose <b>Open in Safari</b>.' };
+  if (GA.ios) return { mode: 'steps', txt: '1. Tap <b>Share ⬆︎</b> ' + (GA.iosSafari ? 'at the bottom of Safari' : '(top or bottom of your browser)') + '<br>2. Scroll and tap <b>Add to Home Screen ⊞</b><br>3. Tap <b>Add</b>. Done! 🎉' };
+  if (GA.android) return { mode: 'steps', txt: '1. Tap the <b>⋮</b> menu (top right)<br>2. Tap <b>Install app</b> or <b>Add to Home screen</b><br>3. Tap <b>Install</b>. Done! 🎉' };
+  return { mode: 'steps', txt: 'Use your browser menu and choose <b>Install Kith</b>, or open this link on your phone.' };
 };
-window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); K.GetApp.deferred = e; K.GetApp.render(); });
-window.addEventListener('appinstalled', function () { K.GetApp.deferred = null; var el = $('getApp'); if (el) el.hidden = true; });
-document.addEventListener('DOMContentLoaded', function () { K.GetApp.render(); });
+GA.render = function () {
+  var c = GA.content(), btn = $('getAppBtn'), txt = $('getAppText'); if (!btn) return;
+  GA.mode = c.mode; txt.innerHTML = c.txt;
+  btn.hidden = !c.btn; if (c.btn) btn.textContent = c.btn;
+};
+GA.show = function (force) {
+  var el = $('getApp'); if (!el || !GA.can()) return;
+  var snoozed = false; try { snoozed = Date.now() < +(localStorage.getItem('kith.getapp.snooze') || 0); } catch (e) { }
+  if (snoozed && !force) return;
+  GA.render(); el.hidden = false;
+};
+GA.hide = function () { var el = $('getApp'); if (el) el.hidden = true; };
+GA.go = function () {
+  if (GA.mode === 'prompt' && GA.deferred) {
+    var d = GA.deferred; d.prompt();
+    d.userChoice.then(function (ch) { GA.deferred = null; if (ch && ch.outcome === 'accepted') { GA.hide(); var c = $('getAppChip'); if (c) c.hidden = true; } else GA.render(); }).catch(function () { });
+    return;
+  }
+  if (GA.mode === 'intent') { var u = new URL(GA.home()); location.href = 'intent://' + u.host + u.pathname + u.search + '#Intent;scheme=https;S.browser_fallback_url=' + encodeURIComponent(u.toString()) + ';end'; return; }
+  if (GA.mode === 'safari') { location.href = 'x-safari-' + GA.home(); }
+};
+GA.install = GA.go;
+GA.menuEntry = function () { return GA.can() ? '<button data-m="getapp">📲 Get the app<small>Put Kith on your home screen</small></button>' : ''; };
+GA.open = function () {
+  var c = GA.content(); GA.mode = c.mode;
+  K.UI.overlay('Get the app', '<div class="rec"><img alt="" src="icon-192.png" style="width:48px;height:48px;border-radius:12px"><div>Kith on your home screen<small>Opens full screen and plays offline. Your island stays on this phone.</small></div></div><p class="gaSteps">' + c.txt + '</p>' + (c.btn ? '<button class="btn main" id="gaOvBtn" style="width:100%">' + c.btn + '</button>' : ''));
+  if ($('gaOvBtn')) $('gaOvBtn').onclick = GA.go;
+};
+GA.boot = function () {
+  if (!GA.can()) return;
+  var chip = $('getAppChip'); if (chip) { chip.hidden = false; chip.onclick = function () { GA.show(true); }; }
+  setTimeout(function () { GA.show(); }, GA.inApp ? 600 : 2000);
+};
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); GA.deferred = e; var el = $('getApp'); if (el && !el.hidden) GA.render(); });
+window.addEventListener('appinstalled', function () { GA.deferred = null; GA.hide(); var c = $('getAppChip'); if (c) c.hidden = true; });

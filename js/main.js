@@ -440,9 +440,9 @@ M.boot = async function () {
 
   var local = M.localSave();
   if (local) $('continueBtn').hidden = false;
-  $('getAppBtn').onclick = function () { K.GetApp.install(); };
-  $('getAppX').onclick = function () { try { localStorage.setItem('kith.getapp.snooze', Date.now() + 3 * 864e5); } catch (e) { } $('getApp').hidden = true; };
-  K.GetApp.render();
+  $('getAppBtn').onclick = function () { K.GetApp.go(); };
+  $('getAppX').onclick = function () { try { localStorage.setItem('kith.getapp.snooze', Date.now() + 3 * 864e5); } catch (e) { } K.GetApp.hide(); };
+  K.GetApp.boot();
   $('beginBtn').onclick = function () { K.Snd.init(); M.newIsland(); };
   $('continueBtn').onclick = function () {
     K.Snd.init();
