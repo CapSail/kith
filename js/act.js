@@ -435,7 +435,7 @@ K.moveTick = function (W, a) {
   if (!a.path || !a.path.length) { a.act = null; a.path = null; return; }
   var nx = a.path[0][0], ny = a.path[0][1];
   var tt = K.ter(W, Math.round(a.x), Math.round(a.y));
-  var sp = 0.11 * (K.TSPEED[tt] || 0.6) * (0.62 + 0.38 * a.needs.energy) * (a.sick > 0.2 ? 0.75 : 1);
+  var sp = 0.11 * (K.TSPEED[tt] || 0.6) * (0.8 + 0.2 * a.needs.energy) * (a.sick > 0.2 ? 0.75 : 1);
   if (K.wearing(a, 'sandals')) sp *= 1.2;
   if (a.needs.health < 0.3) sp *= 0.7;
   var dx = nx - a.x, dy = ny - a.y, d = Math.sqrt(dx * dx + dy * dy);

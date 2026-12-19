@@ -109,7 +109,7 @@ K.bodyTick = function (W, a) {
   if (a.asleep) {
     var bed = a.sleepQ || 1;
     n.energy += (1 / 650) * bed;
-  } else n.energy -= 1 / 3200;
+  } else n.energy -= 1 / 4300; // a full day awake leaves them tired by night, not by noon
   var other = K.findOther(W, a);
   var near = other && !other.onIsletDiff && K.dist(a.x, a.y, other.x, other.y) < 3.5;
   if (W.convo && (W.convo.a === a.idn || W.convo.b === a.idn)) n.social += 1 / 160;
@@ -378,7 +378,7 @@ K.goals = function (W, a) {
   add('eat', urge(1 - n.food) + (n.food < 0.55 ? 0.25 : 0), 'hunger ' + Math.round((1 - n.food) * 100) + '%');
   var sleepU = Math.min(3.6, (1 - n.energy) * 1.6 + (night ? 1.1 + (1 - n.energy) : 0) + (n.energy < 0.15 ? 1.5 : 0));
   if (n.water < 0.18 || n.food < 0.12) sleepU *= 0.4;
-  if (n.energy > 0.7 && !night) sleepU = 0;
+  if (n.energy > 0.3 && !night) sleepU = 0; // no daytime naps unless they are truly worn out
   if (a.goal && a.goal.g === 'sleep' && a.asleep) sleepU = Math.max(sleepU, 2.4); // once asleep, stay asleep unless something matters more
   add('sleep', sleepU, night ? 'it is night' : 'tired');
   if (n.warmth < 0.62) add('warm', urge(1 - n.warmth) * 0.95, 'cold');
