@@ -104,7 +104,7 @@ K.wearing = function (a, id) { return a.worn.some(function (it) { return it.id =
 K.bodyTick = function (W, a) {
   var n = a.needs, t = W.t;
   var down = a.down ? 0.08 : 1;
-  n.food -= (1 / 4300) * down;
+  n.food -= (1 / 4300) * down * (K.seasonOf(t) === 3 ? 0.8 : 1); // winter: they move less and burn less
   n.water -= (1 / 3000) * (K.seasonOf(t) === 1 ? 1.25 : 1) * down;
   if (a.asleep) {
     var bed = a.sleepQ || 1;
@@ -132,9 +132,9 @@ K.bodyTick = function (W, a) {
   if (a.sick > 0) { n.health -= a.sick / 1600; a.sick = Math.max(0, a.sick - 1 / 2600); }
   if (n.food < 0.04 && !a.down) n.health -= 1 / 1600;
   if (n.water < 0.04 && !a.down) n.health -= 1 / 1100;
-  if (n.warmth < 0.15) n.health -= 1 / 1800;
+  if (n.warmth < 0.15) n.health -= (a.down ? 0.4 : 1) / 1800; // curled up on the ground, they lose less heat
   if (n.food > 0.35 && n.water > 0.35 && n.warmth > 0.3 && a.sick <= 0) n.health += (a.asleep ? 2 : 1) / 3200;
-  if (a.down) n.health += 1 / 2200;
+  if (a.down) n.health += 1 / 1500;
   for (var k in n) n[k] = K.clamp(n[k], 0, 1);
   // pending sickness from something eaten
   if (a.pendingSick && t >= a.pendingSick.t) { K.getSick(W, a, a.pendingSick); a.pendingSick = null; }
@@ -147,7 +147,7 @@ K.bodyTick = function (W, a) {
     K.event(W, 'down', a.x, a.y, { who: a.idn });
   } else if (a.down && n.health > 0.28) {
     a.down = false; a.goal = null; K.think(a, 'recover');
-    n.water = Math.max(n.water, 0.3); n.food = Math.max(n.food, 0.25); n.energy = Math.max(n.energy, 0.5);
+    n.water = Math.max(n.water, 0.35); n.food = Math.max(n.food, 0.32); n.energy = Math.max(n.energy, 0.5);
     K.log(W, K.nameOf(W, a) + ' is back on their feet.', 'note', a.idn);
   }
   // feelings fade
@@ -172,6 +172,7 @@ K.effTemp = function (W, a) {
   a.worn.forEach(function (it) { var dd = K.ITEMS[it.id]; if (dd.warm) T += dd.warm; });
   var o = K.findOther(W, a);
   if (o && K.dist(o.x, o.y, x, y) < 1.3) T += 3;
+  if (K.ter(W, Math.round(x), Math.round(y)) === K.T.FOREST) T += 2; // the trees break the wind
   if (a.wet) T -= a.wet * 5;
   return T;
 };

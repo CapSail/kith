@@ -62,6 +62,7 @@ M.start = function (W, away) {
   $('intro').hidden = true;
   R.cam.x = W.agents[0].x + 0.5; R.cam.y = W.agents[0].y; R.cam.z = Math.max(2.5, Math.min(4, window.innerWidth / 130));
   M.started = true;
+  M.claim();
   R.follow = 0;
   R.terCanvas = null; R.cache = {};
   W.agents.forEach(function (a) { a.tempName = a.idn === 1 ? 'Eve' : 'Adam'; if (a.look.fem == null) { a.look.fem = a.idn === 1; if (a.look.fem) a.look.style = 1; else if (a.look.style === 1) a.look.style = 0; } });
@@ -73,6 +74,24 @@ M.start = function (W, away) {
   K.Snd.set(K.Snd.on);
   K.Hints.show();
   M.ready();
+};
+// Only one window plays the island at a time, so two windows never save over each other.
+M.tabId = Math.random().toString(36).slice(2);
+M.claim = function () {
+  try {
+    if (!M.bc && typeof BroadcastChannel !== 'undefined') {
+      M.bc = new BroadcastChannel('kith');
+      M.bc.onmessage = function (e) {
+        if (!e.data || e.data.k !== 'here' || e.data.id === M.tabId || !M.started) return;
+        M.saveLocal(); M.started = false; M.setSpeed(0);
+        var d = document.createElement('div'); d.id = 'elsewhere';
+        d.innerHTML = '<div><b>Kith is open in another window.</b><br>It is paused here so the two don\'t mix up your island.<br><br><button class="btn">Play here instead</button></div>';
+        d.onclick = function () { location.reload(); };
+        document.body.appendChild(d);
+      };
+    }
+    if (M.bc) M.bc.postMessage({ k: 'here', id: M.tabId });
+  } catch (e) { }
 };
 M.newIsland = function () {
   var seed = (Math.random() * 1e9) | 0;

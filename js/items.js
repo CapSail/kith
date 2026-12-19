@@ -45,7 +45,7 @@ I('crab', 'crab', 'food cookable', { icon: ['crab', '#d4553a'], food: .07, joy: 
 I('meat_raw', 'raw meat', 'food meat cookable', { icon: ['meat', '#c4404a'], food: .12, joy: -.1, tox: .35, cooks: 'meat_cooked', spoil: 1.2 });
 I('hide', 'rabbit hide', 'hide soft', { icon: ['hide', '#b08a62'], val: 2 });
 I('bone', 'bone', 'bone hard', { icon: ['bone', '#efe6cf'], val: 1 });
-I('seaweed', 'seaweed', 'food plant', { icon: ['vine', '#3e6b45'], food: .05, water: -.03, joy: -.3, spoil: 2 });
+I('seaweed', 'seaweed', 'food plant', { icon: ['vine', '#3e6b45'], food: .09, water: -.03, joy: -.3, spoil: 2 });
 I('glowcap', 'glowcap', 'fungus glow decor', { icon: ['mush', '#4ce0c8', '#d8fff6'], food: .04, tox: .3, val: 5 });
 I('copper_ore', 'green-veined rock', 'ore stone heavy', { icon: ['stone', '#6b6f63', '#3fbf8f'], val: 3 });
 I('ember', 'ember', 'hot fire', { icon: ['ember', '#ff6a2a', '#ffd25c'], spoil: .12 });
@@ -180,7 +180,7 @@ K.OBJ_NAMES = {
 K.BLOCKS = { rock_big: 1, copper_vein: 1, obsidian: 1, ruin: 1 };
 // objects that regrow 'n'/'f' per season: [nMax, fMax, nRate, fRates by season]
 K.REGROW = {
-  tree_oak: [4, 3, .5, [0, .2, 1.2, 0]], tree_pine: [4, 2, .5, [.3, .4, .3, .1]], tree_fruit: [3, 5, .4, [.4, 1, 1.4, 0]], tree_palm: [3, 3, .4, [.5, .6, .5, .3]],
+  tree_oak: [4, 3, .5, [0, .2, 1.2, 0]], tree_pine: [4, 2, .5, [.3, .4, .3, .1]], tree_fruit: [3, 5, .4, [.4, 1, 1.4, 0]], tree_palm: [3, 3, .4, [.5, .6, .5, .7]],
   bush_red: [2, 6, .3, [1, 1.6, 1.1, 0]], bush_blue: [2, 6, .3, [.9, 1.5, 1.2, 0]], bush_gold: [2, 6, .3, [1.1, 1.5, .9, 0]],
   tallgrass: [3, 0, .5, null], reeds: [3, 0, .5, null], grain: [2, 4, .4, [.4, .9, 1.3, 0]], flowers: [2, 0, .3, null],
   herb_mint: [2, 0, .25, null], herb_yarrow: [2, 0, .25, null], vines: [3, 0, .4, null], rock_big: [3, 0, .2, null], flint_node: [3, 0, .15, null],
