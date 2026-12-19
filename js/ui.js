@@ -166,10 +166,19 @@ U.tab_knows = function (W, a) {
 U.tab_words = function (W, a) {
   var o = K.findOther(W, a);
   var list = Object.keys(a.lex).map(function (c) { var t = K.lexTop(a, c); return { c: c, w: t[0], s: t[1], sh: o && K.lexTop(o, c) && K.lexTop(o, c)[0] === t[0] }; }).filter(function (x) { return x.w; });
-  list.sort(function (p, q) { return (q.sh - p.sh) || (q.s - p.s); });
+  list.forEach(function (x) { x.g = K.glossOf(W, x.c); x.key = x.g.toLowerCase().replace(/^(the|a|an) /, ''); });
+  var seen = {}; list.forEach(function (x) { seen[x.g] = (seen[x.g] || 0) + 1; });
+  list.forEach(function (x) { if (seen[x.g] > 1 && /_/.test(x.c)) { x.g += ' (' + x.c.split('_').pop() + ')'; x.key = x.g.toLowerCase(); } }); // two berry bushes: say which
+  list.sort(function (p, q) { return p.key < q.key ? -1 : p.key > q.key ? 1 : 0; });
+  list.sort(function (p, q) { return p.key < q.key ? -1 : p.key > q.key ? 1 : 0; }); // A to Z by meaning
   var shared = list.filter(function (x) { return x.sh; }).length;
-  var h = '<p class="muted">Every word here was made up by one of them. Gold words are shared: both use them. ' + shared + ' shared of ' + list.length + '.</p>';
-  h += list.map(function (x) { return '<div class="word' + (x.sh ? ' sh' : '') + '"><b>' + K.esc(x.w) + '</b><span>' + K.esc(K.glossOf(W, x.c)) + '</span><span class="s">' + (x.sh ? 'shared' : x.s > 0.7 ? 'sure' : 'unsure') + '</span></div>'; }).join('');
+  var h = '<p class="muted">Every word here was made up by one of them, listed A to Z by what it means. Gold words are shared: both use them. ' + shared + ' shared of ' + list.length + '.</p>';
+  var letter = '';
+  h += list.map(function (x) {
+    var L = (x.key[0] || '?').toUpperCase(), head = '';
+    if (L !== letter) { letter = L; head = '<div class="wordL">' + K.esc(L) + '</div>'; }
+    return head + '<div class="word' + (x.sh ? ' sh' : '') + '"><span>' + K.esc(x.g) + '</span><b>' + K.esc(x.w) + '</b><span class="s">' + (x.sh ? 'shared' : x.s > 0.7 ? 'sure' : 'unsure') + '</span></div>';
+  }).join('');
   return h || '<p class="muted">No words yet.</p>';
 };
 U.tab_bond = function (W, a) {
