@@ -300,8 +300,62 @@ K.onBig = function (k, a) {
 
 // ---------- the voice from the sky (Claude)
 K.Talk = { ok: false, busy: false };
+// Without Claude (the home-screen app), they still hear the sky: they read its tone and any
+// word for something they know, and answer from their own state, words and memories.
+K.Talk.local = function (W, a, text) {
+  var t = ' ' + text.toLowerCase().replace(/[^a-z' ]/g, ' ') + ' ', has = function (re) { return re.test(t); };
+  var she = a.look.fem ? 'she' : 'he', her = a.look.fem ? 'her' : 'his', nm = K.nameOf(W, a), o = K.findOther(W, a), on = K.nameOf(W, o);
+  var loud = text.length > 3 && text === text.toUpperCase() && /[A-Z]/.test(text) || /!!/.test(text);
+  var feel = 'wonder';
+  if (has(/ (hate|stupid|bad|stop|no+) /) || loud) feel = 'fear';
+  else if (has(/ (love|heart|hug|kiss|care|dear|sweet|beautiful|cute) /)) feel = 'love';
+  else if (has(/ (afraid|scared|safe|okay|ok|alright|worry|calm|shh) /)) feel = 'joy';
+  else if (has(/ (good|well|great|proud|amazing|clever|smart|yes|brave) /)) feel = 'pride';
+  else if (has(/ (sorry|miss|sad|cry|alone|lonely) /)) feel = a.om.aff > 0.3 ? 'love' : 'sad';
+  else if (has(/ (who|what|why|where|how) /) || /\?/.test(text)) feel = 'wonder';
+  else if (has(/ (hi|hello|hey|morning|night) /)) feel = 'joy';
+  // things they know that the sky named, and things the sky asked them to make
+  var ideas = [], known = Object.keys(a.known.items);
+  known.forEach(function (id) { var w = K.ITEMS[id].name.toLowerCase().split(' ').pop(); if (w.length > 2 && (' ' + t + ' ').match(new RegExp(' ' + w + 's? ')) && ideas.indexOf(id) < 0) ideas.push(id); });
+  var tw = t.trim().split(/ +/).filter(function (w) { return w.length > 2; });
+  var hit = function (w) { return tw.some(function (x) { return w === x || w === x + 's' || (x.length > 3 && w.length > x.length && w.slice(-x.length) === x && !/^un/.test(w)); }); };
+  var made = 0;
+  K.RECIPES.forEach(function (r) {
+    if (made) return;
+    var rn = (r.id + ' ' + (typeof r.out === 'string' && K.ITEMS[r.out] ? K.ITEMS[r.out].name : '')).toLowerCase().replace(/_/g, ' ');
+    if (!rn.split(' ').some(function (w) { return w.length > 2 && !/^(raw|cooked|small|big)$/.test(w) && hit(w); })) return;
+    made = 1;
+    r.in.forEach(function (x) { var id = known.filter(function (k) { return K.matches(k, x.t); })[0]; if (id && ideas.indexOf(id) < 0) ideas.push(id); });
+  });
+  ideas = ideas.slice(0, 3);
+  var talksOther = has(/ (each other|together|him|her|friend|love you both) /) || t.indexOf(' ' + on.toLowerCase() + ' ') >= 0;
+  // what they say aloud, in their own words
+  var concepts = ideas.slice(0, 2); if (talksOther) concepts.unshift(o.id);
+  if (!concepts.length) concepts = Object.keys(a.lex).filter(function (c) { return K.lexTop(a, c) && K.lexTop(a, c)[1] > 0.4; }).sort(function () { return Math.random() - 0.5; }).slice(0, 2);
+  var said = concepts.map(function (c) { var w = K.lexTop(a, c); return w ? w[0] : null; }).filter(Boolean).slice(0, 3);
+  var sound = { fear: 'eh?!', love: 'mmh.', joy: 'ah!', pride: 'ha!', sad: 'oh...', wonder: 'oh?' }[feel];
+  var words = said.length ? K.cap(said.join(' ')) + (feel === 'wonder' ? '?' : feel === 'fear' ? '!' : '.') : sound;
+  // what they do
+  var b = a.sky.b, first = b < 0.05;
+  var open = first ? nm + ' freezes and looks up. Nothing up there has ever made a sound before.' :
+    b > 0.6 ? nm + ' turns ' + her + ' face up at once, as if ' + she + ' was waiting for this.' :
+    nm + ' stops what ' + she + ' is doing and searches the sky.';
+  var tone = {
+    fear: K.cap(she) + ' shrinks down, shoulders up, and edges toward ' + (o.down ? 'cover' : on) + '. The sky sounds angry.',
+    love: 'Something about the sound makes ' + K.cap(nm) + ' go soft. ' + K.cap(she) + ' presses a hand to ' + her + ' chest and smiles up at nothing.',
+    joy: K.cap(she) + ' lets out a long breath. Whatever the sky said, it felt like warm sun.',
+    pride: K.cap(she) + ' stands a little taller and glances around, hoping ' + on + ' saw.',
+    sad: K.cap(she) + ' goes quiet. The sky sounds the way ' + she + ' feels on long nights.',
+    wonder: K.cap(she) + ' tilts ' + her + ' head. The sky is asking something, ' + she + ' is sure of it.'
+  }[feel];
+  var idea = ideas.length ? ' Then ' + her + ' eyes drop to ' + K.listText(ideas.map(K.iname)) + ', and ' + she + ' frowns in thought, as if the sky pointed at ' + (ideas.length > 1 ? 'them' : 'it') + '.' : '';
+  var other = talksOther && !idea ? ' ' + K.cap(she) + ' looks over at ' + on + ' for a long moment.' : '';
+  var need = !idea && !other && a.needs.food < 0.3 ? ' ' + K.cap(her) + ' stomach growls; ' + she + ' wonders if the sky could send food.' : !idea && !other && a.needs.warmth < 0.3 ? ' ' + K.cap(she) + ' rubs ' + her + ' arms. Maybe the sky could make it warmer.' : '';
+  var mem = first ? 'The sky made a sound, and it was speaking to me.' : feel === 'love' ? 'The sky said something kind to me.' : feel === 'fear' ? 'The sky shouted at me.' : ideas.length ? 'The sky spoke when I was thinking of ' + K.iname(ideas[0]) + '.' : 'The sky spoke to me again.';
+  return Promise.resolve(K.Talk.apply(W, a, { words: words, reply: open + ' ' + tone + idea + other + need, feeling: feel, idea: ideas, memory: mem }));
+};
 K.Talk.ask = async function (W, a, text) {
-  if (!K.Talk.fn) throw new Error('No voice right now.');
+  if (!K.Talk.fn) return K.Talk.local(W, a, text);
   var o = K.findOther(W, a);
   var core = a.eps.filter(function (e) { return e.core; }).slice(-8).map(function (e) { return '- ' + e.txt; });
   var recent = a.eps.slice(-8).map(function (e) { return '- ' + e.txt; });
@@ -331,12 +385,13 @@ K.Talk.ask = async function (W, a, text) {
   try { r = await K.Talk.fn.json(prompt, { modelTier: 'default' }); }
   catch (e) {
     K.Talk.busy = false;
-    if (e && e.code === 'not_granted') { K.Talk.ok = false; throw new Error('The voice is not allowed here.'); }
-    if (e && e.code === 'rate_limited') throw new Error('The sky needs a moment. Try again soon.');
-    throw new Error('They could not hear you just now.');
+    if (e && e.code === 'not_granted') { K.Talk.fn = null; K.Talk.ok = false; }
+    return K.Talk.local(W, a, text); // Claude can't answer right now: they still hear the sky, in their own way
   }
   K.Talk.busy = false;
-  r = r || {};
+  return K.Talk.apply(W, a, r || {});
+};
+K.Talk.apply = function (W, a, r) {
   var reply = String(r.reply || 'They look up, puzzled.').slice(0, 600);
   var said = String(r.words || '').slice(0, 60);
   var feel = K.EMOS.indexOf(r.feeling) >= 0 ? r.feeling : 'wonder';

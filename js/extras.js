@@ -116,7 +116,7 @@ SKY.open = function () {
     var ok = SKY.ready(W, p), extra = p.id === 'gift' ? ' (' + W.gifts + ')' : '';
     return '<button class="pick" data-p="' + p.id + '"' + (ok && !(p.id === 'gift' && W.gifts <= 0) ? '' : ' disabled') + '><span class="em">' + p.icon + '</span><b>' + p.name + extra + '</b><small>' + (ok ? p.note : 'ready in ' + SKY.left(W, p)) + '</small></button>';
   }).join('') + '</div>';
-  if (K.Talk && K.Talk.ok) h += '<p style="margin-top:12px"><button class="btn" id="skySpeak" style="width:100%">🗣 Speak to them</button></p>';
+  h += '<p style="margin-top:12px"><button class="btn" id="skySpeak" style="width:100%">🗣 Speak to them</button></p>';
   K.UI.overlay('The sky', h);
   $('ovBody').querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { SKY.use(b.dataset.p); }; });
   if ($('skySpeak')) $('skySpeak').onclick = function () { SKY.pickPerson('Speak to whom?', function (a) { K.UI.talkBox(a); }); };

@@ -193,7 +193,7 @@ U.action = function (k, a) {
   if (k === 'follow') { R.follow = R.follow === a.idn ? null : a.idn; U.renderSheet(); }
   else if (k === 'gift') U.giftPicker();
   else if (k === 'whisper') U.whisperPicker(a);
-  else if (k === 'talk') { if (K.Talk && K.Talk.ok) U.talkBox(a); else U.overlay('Speak', '<p>Speaking to them uses Claude on your own account, so it costs nothing extra. It only works inside the Claude app or claude.ai. The first time, Claude asks whether this page may use it.</p><p class="muted">If you just opened the page, give it a few seconds and try again.</p>'); }
+  else if (k === 'talk') U.talkBox(a);
 };
 U.overlay = function (title, html) { $('ovTitle').textContent = title; $('ovBody').innerHTML = html; $('overlay').hidden = false; };
 U.closeOverlay = function () { $('overlay').hidden = true; };
@@ -235,7 +235,7 @@ U.whisperPicker = function (a) {
 };
 U.talkBox = function (a) {
   var W = K.W;
-  U.overlay('Speak to ' + K.nameOf(W, a), '<p class="muted">They don\'t know your words, but they may feel what you mean. What they answer comes from everything they remember and feel right now.</p><div class="chips say">' + ['I love you', 'Don\'t be afraid', 'You\'re doing so well', 'Try making fire', 'Look after each other', 'Who are you?'].map(function (q) { return '<button data-q="' + q + '">' + q + '</button>'; }).join('') + '</div><textarea id="talkIn" rows="2" placeholder="Or say anything..."></textarea><p style="display:flex;gap:8px;margin-top:10px"><button class="btn main" id="talkGo">Speak</button></p><div id="talkOut"></div>');
+  U.overlay('Speak to ' + K.nameOf(W, a), '<p class="muted">They don\'t know your words, but they feel your tone, and they may catch a word for something they know. What they answer comes from everything they remember and feel right now.' + (K.Talk.ok ? '' : ' <i>(Inside the Claude app, Claude gives them a richer voice.)</i>') + '</p><div class="chips say">' + ['I love you', 'Don\'t be afraid', 'You\'re doing so well', 'Try making fire', 'Look after each other', 'Who are you?'].map(function (q) { return '<button data-q="' + q + '">' + q + '</button>'; }).join('') + '</div><textarea id="talkIn" rows="2" placeholder="Or say anything..."></textarea><p style="display:flex;gap:8px;margin-top:10px"><button class="btn main" id="talkGo">Speak</button></p><div id="talkOut"></div>');
   $('ovBody').querySelectorAll('[data-q]').forEach(function (b) { b.onclick = function () { $('talkIn').value = b.dataset.q; $('talkGo').click(); }; });
   $('talkGo').onclick = function () {
     var text = $('talkIn').value.trim(); if (!text) return;
@@ -361,7 +361,7 @@ U.m_how = function () {
   U.overlay('How to play', '<p>This is not a game you win. Two people live here, and they think for themselves. Each one has needs, moods, memories, dreams, plans and a personality. They learn by trying things, by watching each other, and by talking. They start with no words, so they make up words and slowly come to share them.</p>' +
     '<h3>Watching</h3><p>Drag to move around. Pinch or double-tap to zoom. Tap a person, or one of the cards at the bottom, to open their mind. Press and hold a person to give them a pat. Tap anything else to see what it is. ⌖ finds them again. Tap a message at the top to go to whoever it is about.</p>' +
     '<h3>Their minds</h3><p><b>Mind</b> shows what they want right now and the plan they have made, and what else they were weighing up. <b>Thoughts</b> is their inner voice. <b>Memory</b> is what they will keep. <b>Knows</b> is everything they can make. <b>Words</b> is their language. <b>Bond</b> is how they feel about each other.</p>' +
-    '<h3>The sky</h3><p>You are the sky. Tap ✦ to drop a gift, whisper an idea, send rain or sunshine, a warm wind, a rainbow, a falling star, or lightning. Each power needs time to come back. If they come to believe in you, they may start to leave you gifts too.' + (K.Talk && K.Talk.ok ? ' You can also speak to them.' : '') + '</p>' +
+    '<h3>The sky</h3><p>You are the sky. Tap ✦ to drop a gift, whisper an idea, send rain or sunshine, a warm wind, a rainbow, a falling star, or lightning. Each power needs time to come back. If they come to believe in you, they may start to leave you gifts too.' + ' You can also speak to them: tap a person, then Speak.' + '</p>' +
     '<h3>Time</h3><p>A day lasts six minutes at 1×. Use 10× or 30× to let seasons pass. The island only lives while the game is open. Close it and time stops until you come back.</p>');
 };
 U.m_settings = function () {
