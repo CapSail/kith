@@ -377,7 +377,8 @@ K.goals = function (W, a) {
   add('eat', urge(1 - n.food) + (n.food < 0.55 ? 0.25 : 0), 'hunger ' + Math.round((1 - n.food) * 100) + '%');
   var sleepU = Math.min(3.6, (1 - n.energy) * 1.6 + (night ? 1.1 + (1 - n.energy) : 0) + (n.energy < 0.15 ? 1.5 : 0));
   if (n.water < 0.18 || n.food < 0.12) sleepU *= 0.4;
-  if (n.energy > 0.92 && !night) sleepU = 0;
+  if (n.energy > 0.7 && !night) sleepU = 0;
+  if (a.goal && a.goal.g === 'sleep' && a.asleep) sleepU = Math.max(sleepU, 2.4); // once asleep, stay asleep unless something matters more
   add('sleep', sleepU, night ? 'it is night' : 'tired');
   if (n.warmth < 0.62) add('warm', urge(1 - n.warmth) * 0.95, 'cold');
   if (a.sick > 0.1 || n.health < 0.5) add('heal', (1 - n.health) * 1.8 + a.sick, 'unwell');
