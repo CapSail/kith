@@ -143,6 +143,14 @@ textarea,input[type=text]{width:100%;font:16px Nunito;background:#0a2228;color:v
 .gi small{font-size:10.5px;color:var(--dim);line-height:1.2}
 .gi.no{opacity:.45;border-style:dashed}
 .gi.no .ge{font:700 22px 'Pixelify Sans',monospace;color:var(--dim)}
+#getApp{margin-top:22px;display:grid;grid-template-columns:48px minmax(0,1fr) auto auto;gap:10px;align-items:center;text-align:left;background:rgba(18,54,63,.92);border:1px solid var(--line);border-radius:16px;padding:10px;width:min(100%,420px)}
+#getApp[hidden]{display:none}
+#getApp img{width:48px;height:48px;border-radius:12px;image-rendering:pixelated}
+#getApp span b{color:var(--ink);font-weight:800}
+#getApp div>b{display:block;font:700 16px 'Pixelify Sans',monospace;color:var(--gold)}
+#getApp span{display:block;font-size:13px;color:var(--dim);line-height:1.35}
+#getApp .x{width:36px;height:36px;font-size:16px}
+#getApp .btn[hidden]{display:none}
 @media(max-width:420px){#speed button{min-width:30px;height:36px;font-size:12px}.tb{width:34px;height:36px}#menuBtn{font-size:18px}}
 @media(prefers-reduced-motion:reduce){.toast{animation:none}#sheet{transition:none}}
 @media(min-width:900px){#sheet{left:auto;width:440px;right:12px;bottom:12px;border-radius:18px;height:calc(100vh - 100px)}#cards{right:auto;width:440px}}
@@ -178,6 +186,12 @@ textarea,input[type=text]{width:100%;font:16px Nunito;background:#0a2228;color:v
   <p>Two people wake on a very small island. They have no words, no tools, and no names. Everything they become, they work out for themselves.</p>
   <p style="font-size:14px">Watch. Open their minds. Now and then, the sky can help.</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn main" id="beginBtn">Begin</button><button class="btn" id="continueBtn" hidden>Continue</button></div>
+  <div id="getApp" hidden>
+    <img src="icon-192.png" alt="">
+    <div><b>Get the app</b><span id="getAppText">Put Kith on your home screen. It plays offline.</span></div>
+    <button class="btn main" id="getAppBtn" hidden>Install</button>
+    <button class="x" id="getAppX" aria-label="Not now">×</button>
+  </div>
 </div>
 <script src="js/util.js"></script>
 <script src="js/items.js"></script>

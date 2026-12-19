@@ -239,3 +239,41 @@ K.Hints = {
     setTimeout(next, 1200);
   }
 };
+
+// ================= "Get the app" card (browser only, hidden once installed) =================
+K.GetApp = {
+  deferred: null,
+  installed: function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; },
+  inClaude: function () { return /claude|anthropic|claudeusercontent/.test(location.hostname) || location.protocol !== 'https:'; },
+  ios: function () { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); },
+  can: function () { return !K.GetApp.installed() && !K.GetApp.inClaude(); },
+  steps: function () {
+    if (K.GetApp.ios()) return 'On iPhone: tap Share <b class="ic">⬆︎</b> at the bottom of Safari, then <b>Add to Home Screen</b>.';
+    return 'Tap <b>⋮</b> at the top right of Chrome, then <b>Install app</b> (or Add to home screen).';
+  },
+  render: function (force) {
+    var el = $('getApp'); if (!el) return;
+    var snoozed = false; try { snoozed = Date.now() < +(localStorage.getItem('kith.getapp.snooze') || 0); } catch (e) { }
+    if (!K.GetApp.can() || (snoozed && !force)) { el.hidden = true; return; }
+    el.hidden = false;
+    var btn = $('getAppBtn'), txt = $('getAppText');
+    if (K.GetApp.deferred) { btn.hidden = false; txt.textContent = 'One tap puts Kith on your home screen. It plays offline.'; }
+    else { btn.hidden = true; txt.innerHTML = K.GetApp.steps(); }
+  },
+  install: function () {
+    var d = K.GetApp.deferred; if (!d) return;
+    d.prompt();
+    d.userChoice.then(function () { K.GetApp.deferred = null; K.GetApp.render(); }).catch(function () { });
+  },
+  menuEntry: function () {
+    if (!K.GetApp.can()) return '';
+    return '<button data-m="getapp">📲 Get the app<small>Put Kith on your home screen</small></button>';
+  },
+  open: function () {
+    if (K.GetApp.deferred) { K.GetApp.install(); return; }
+    K.UI.overlay('Get the app', '<div class="rec"><img alt="" src="icon-192.png" style="width:48px;height:48px;border-radius:12px"><div>Kith on your home screen<small>Opens full screen and plays offline. Your island stays on this phone.</small></div></div><p>' + K.GetApp.steps() + '</p>');
+  }
+};
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); K.GetApp.deferred = e; K.GetApp.render(); });
+window.addEventListener('appinstalled', function () { K.GetApp.deferred = null; var el = $('getApp'); if (el) el.hidden = true; });
+document.addEventListener('DOMContentLoaded', function () { K.GetApp.render(); });

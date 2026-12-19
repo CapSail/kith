@@ -248,6 +248,7 @@ U.menu = function () {
     '<button data-m="story">The story so far<small>Everything that has happened on the island</small></button>' +
     '<button data-m="book">Discoveries<small>What they have worked out, and who knows it</small></button>' +
     '<button data-m="island">The island<small>Day, season, words, things built</small></button>' +
+    K.GetApp.menuEntry() +
     '<button data-m="how">How to play<small>What you can do here</small></button>' +
     '<button data-m="settings">Settings<small>Subtitles, a new island</small></button></div>');
   $('ovBody').querySelectorAll('button').forEach(function (b) { b.onclick = function () { U['m_' + b.dataset.m](); }; });
@@ -308,6 +309,7 @@ U.m_guide = function () {
   U.overlay('Field guide', h);
 };
 U.m_sky = function () { K.Sky.open(); };
+U.m_getapp = function () { K.GetApp.open(); };
 U.m_photo = function () {
   var cv = $('map');
   cv.toBlob(function (b) {
