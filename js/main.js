@@ -79,17 +79,8 @@ M.newIsland = function () {
 M.resume = function (str) {
   var W = K.deserialize(str);
   K.W = W;
-  var away = null;
-  if (W.savedAt) {
-    var gone = (Date.now() - W.savedAt) / 1000;
-    if (gone > 30) {
-      var logLen = W.log.length, t0 = W.t;
-      var ticks = Math.floor(gone * 10);
-      var ran = K.catchUp(W, ticks);
-      away = { secs: gone, ran: ran, logs: W.log.slice(logLen), t0: t0 };
-    }
-  }
-  M.start(W, away);
+  // The island only lives while the game is open: no catching up on time spent away.
+  M.start(W, null);
 };
 M.awayReport = function (a) {
   var hrs = a.secs / 3600;
