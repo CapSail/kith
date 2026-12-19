@@ -129,18 +129,25 @@ SND.init = function () {
   if (SND.ctx || !SND.on) { if (SND.ctx && SND.ctx.state === 'suspended') SND.ctx.resume(); return; }
   var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   var c = SND.ctx = new AC();
-  SND.master = c.createGain(); SND.master.gain.value = SND.vol; SND.master.connect(c.destination);
-  // one shared noise buffer
-  var len = c.sampleRate * 3, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0), last = 0;
-  for (var i = 0; i < len; i++) { var w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
-  SND.brown = buf;
-  var wbuf = c.createBuffer(1, len, c.sampleRate), wd = wbuf.getChannelData(0);
-  for (i = 0; i < len; i++) wd[i] = Math.random() * 2 - 1;
-  SND.white = wbuf;
-  // the sea
-  SND.sea = SND.loop(SND.brown, 'lowpass', 500, 0);
-  SND.rain = SND.loop(SND.white, 'highpass', 1800, 0);
-  SND.wind = SND.loop(SND.white, 'bandpass', 500, 0);
+  SND.master = c.createGain(); SND.master.gain.value = SND.vol;
+  SND.comp = c.createDynamicsCompressor(); SND.comp.threshold.value = -14; SND.comp.ratio.value = 6; // keeps loud moments from clipping into crackle
+  SND.master.connect(SND.comp); SND.comp.connect(c.destination);
+  // noise beds: 8 seconds long, with the end blended into the start so the loop has no click
+  var len = c.sampleRate * 8, fade = c.sampleRate * 0.5;
+  var seamless = function (d) {
+    for (var i = 0; i < fade; i++) { var k = i / fade; d[i] = d[i] * k + d[len - fade + i] * (1 - k); }
+    var out = new Float32Array(len - fade); out.set(d.subarray(0, len - fade)); return out;
+  };
+  var make = function (fill) {
+    var raw = new Float32Array(len); fill(raw);
+    var d = seamless(raw), b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d); return b;
+  };
+  SND.brown = make(function (d) { var last = 0; for (var i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; } });
+  SND.pink = make(function (d) { var b0 = 0, b1 = 0, b2 = 0; for (var i = 0; i < len; i++) { var w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.11; } });
+  // the sea, rain and wind: soft filtered noise, never harsh
+  SND.sea = SND.loop(SND.brown, 'lowpass', 380, 0);
+  SND.rain = SND.loop(SND.pink, 'bandpass', 1300, 0); SND.rain.f.Q.value = 0.5;
+  SND.wind = SND.loop(SND.pink, 'lowpass', 500, 0);
 };
 SND.loop = function (buf, type, f, g) {
   var c = SND.ctx, s = c.createBufferSource(); s.buffer = buf; s.loop = true;
@@ -196,10 +203,11 @@ SND.ambient = function (W) {
   var seaNear = 0;
   var cx = Math.round(R.cam.x), cy = Math.round(R.cam.y);
   for (var dy = -6; dy <= 6; dy += 2) for (var dx = -6; dx <= 6; dx += 2) if (K.isSea(W, cx + dx, cy + dy)) seaNear++;
-  var sea = 0.05 + Math.min(1, seaNear / 20) * 0.22;
-  SND.sea.g.gain.setTargetAtTime(sea * (0.8 + Math.sin(now / 3.1) * 0.2), now, 0.6);
-  SND.rain.g.gain.setTargetAtTime(wk === 'rain' ? 0.05 : wk === 'storm' ? 0.09 : 0, now, 1);
-  SND.wind.g.gain.setTargetAtTime(wk === 'storm' ? 0.12 : wk === 'snow' ? 0.05 : 0.012, now, 1);
+  var sea = Math.min(1, seaNear / 20) * 0.24;
+  var swell = 0.55 + 0.45 * Math.pow(Math.sin(now / 2.6) * 0.5 + 0.5, 2); // waves come in and draw back
+  SND.sea.g.gain.setTargetAtTime(sea * swell, now, 0.6);
+  SND.rain.g.gain.setTargetAtTime(wk === 'rain' ? 0.06 : wk === 'storm' ? 0.1 : 0, now, 1);
+  SND.wind.g.gain.setTargetAtTime(wk === 'storm' ? 0.14 : wk === 'snow' ? 0.06 : 0, now, 1); // calm days are quiet
   SND.wind.f.frequency.setTargetAtTime(400 + Math.sin(now / 2.3) * 200, now, 0.5);
   if (now - SND.lastAmb < 0.25) return;
   SND.lastAmb = now;
@@ -209,12 +217,12 @@ SND.ambient = function (W) {
       for (var i = 0; i < n; i++) SND.tone(f, now + i * 0.12, 0.08, 'sine', 0.018, f * (Math.random() < 0.5 ? 1.3 : 0.75));
     }
     if (sun < 0.25 && K.seasonOf(W.t) !== 3 && Math.random() < 0.3) { // crickets
-      for (var j = 0; j < 3; j++) SND.tone(4200, now + j * 0.06, 0.03, 'square', 0.006);
+      for (var j = 0; j < 3; j++) SND.tone(4200, now + j * 0.06, 0.035, 'sine', 0.007);
     }
   }
   // a fire in view crackles
   var fire = W.structs.some(function (s) { return K.isLit(s) && Math.abs(s.x - R.cam.x) < 8 && Math.abs(s.y - R.cam.y) < 10; });
-  if (fire && Math.random() < 0.6) for (var k2 = 0; k2 < 2; k2++) SND.tone(80 + Math.random() * 120, now + Math.random() * 0.2, 0.03, 'square', 0.02 * closeness);
+  if (fire && Math.random() < 0.6) for (var k2 = 0; k2 < 2; k2++) SND.tone(90 + Math.random() * 140, now + Math.random() * 0.2, 0.035, 'triangle', 0.025 * closeness);
 };
 document.addEventListener('visibilitychange', function () { if (!SND.ctx) return; if (document.hidden) SND.ctx.suspend(); else if (SND.on) SND.ctx.resume(); });
 
