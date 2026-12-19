@@ -38,7 +38,7 @@ U.init = function (W) {
   }).join('');
   cards.querySelectorAll('.card').forEach(function (b) { b.onclick = function () { U.openSheet(+b.dataset.i); }; });
   $('sheetX').onclick = U.closeSheet;
-  var tabs = [['mind', 'Mind'], ['thoughts', 'Thoughts'], ['memory', 'Memory'], ['knows', 'Knows'], ['words', 'Words'], ['bond', 'Bond']];
+  var tabs = [['mind', 'Mind'], ['brain', 'Brain'], ['thoughts', 'Thoughts'], ['memory', 'Memory'], ['knows', 'Knows'], ['words', 'Words'], ['bond', 'Bond']];
   $('tabs').innerHTML = tabs.map(function (t) { return '<button role="tab" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('');
   $('tabs').querySelectorAll('button').forEach(function (b) { b.onclick = function () { U.tab = b.dataset.t; U.lastBody = ''; $('tabBody').scrollTop = 0; U.renderSheet(); }; });
   $('ovX').onclick = U.closeOverlay;
@@ -76,6 +76,7 @@ U.renderSheet = function () {
   $('tabs').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === U.tab); });
   var html = U['tab_' + U.tab](W, a);
   if (html !== U.lastBody) { var st = $('tabBody').scrollTop; $('tabBody').innerHTML = html; $('tabBody').scrollTop = st; U.lastBody = html; }
+  if (U.tab === 'brain') K.Brain.attach();
   var acts = [['follow', R.follow === a.idn ? 'Stop following' : 'Follow', R.follow === a.idn], ['whisper', 'Whisper', false], ['gift', 'Gift (' + W.gifts + ')', false]];
   acts.splice(1, 0, ['talk', 'Speak', false]);
   var ah = acts.map(function (x) { return '<button data-a="' + x[0] + '"' + (x[2] ? ' class="hot"' : '') + '>' + x[1] + '</button>'; }).join('');
@@ -116,6 +117,13 @@ U.tab_mind = function (W, a) {
   if (a.ideas.length) { h += '<h3>Hunches to try</h3><div class="chips">' + a.ideas.slice(-4).map(function (i) { return '<span class="chip" style="padding-left:10px">' + K.esc(K.listText(i.ids.map(K.iname))) + ' <span class="muted">(' + K.esc(i.why) + ')</span></span>'; }).join('') + '</div>'; }
   h += '<h3>Who they are</h3><p class="muted">' + K.esc(K.cap(U.TRAIT(a.traits).join(', '))) + '. Loves ' + K.esc(a.hobby) + '. Afraid of ' + K.esc(a.fear) + '.' + (a.favFood ? ' Favourite food: ' + K.esc(K.iname(a.favFood)) + '.' : '') + '</p>';
   return h;
+};
+U.tab_brain = function (W, a) {
+  return '<div id="brainWrap"><canvas id="brainCv" aria-label="A picture of this mind"></canvas></div>' +
+    '<p id="brainSel" class="muted" style="margin:6px 0 2px">Tap a light to see what it is.</p>' +
+    '<p id="brainStats" class="muted" style="margin:0 0 8px;font-size:12px"></p>' +
+    '<div class="chips brainKey"><span class="chip"><i style="background:#ffd25c"></i>hands: what they know and make</span><span class="chip"><i style="background:#5fe0c0"></i>gut feelings they learned</span><span class="chip"><i style="background:#9ccf6a"></i>words</span><span class="chip"><i style="background:#b39ae8"></i>memories</span><span class="chip"><i style="background:#ff7a59"></i>body</span><span class="chip"><i style="background:#ff8fb0"></i>feelings</span><span class="chip"><i style="background:#fff"></i>right now</span></div>' +
+    '<p class="muted" style="margin-top:8px">Every light is something really in this mind, and every line is a real link: a recipe, a word for a thing, or a gut feeling that grew stronger or weaker with each experiment. Sparks run along whatever they are thinking about right now. While they sleep, the sparks run through their memories: that is their dreams sorting what to keep.</p>';
 };
 U.tab_thoughts = function (W, a) {
   var h = '';
