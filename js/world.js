@@ -107,13 +107,14 @@ K.genTerrain = function (W) {
     if (dd < 1.9) W.ter[i] = T.FRESH;
     else if (dd < 2.9 && W.ter[i] !== T.SAND) W.ter[i] = T.MARSH;
   }
-  // stream: walk downhill (toward coast) from the pond
+  // Coast distance acts as a simple downhill gradient from pond to sea.
   x = best[0]; y = best[1];
   var dir = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (var steps = 0; steps < 40; steps++) {
     var bestN = null, bv = 999;
     dir.forEach(function (o) {
       var nx = x + o[0], ny = y + o[1]; if (!K.inb(W, nx, ny)) return;
+      if (cd[ny * w + nx] >= cd[y * w + x]) return;
       var v = cd[ny * w + nx] + K.hash2(nx * 7, ny * 3) * 0.9;
       if (v < bv) { bv = v; bestN = [nx, ny]; }
     });
@@ -257,7 +258,7 @@ K.genObjects = function (W) {
 K.findSpawn = function (W) {
   var best = null, bs = -1e9;
   for (var y = 2; y < W.h - 2; y++) for (var x = 2; x < W.w - 2; x++) {
-    var i = y * W.w + x; if (W.zone[i] === 6 || W.ter[i] !== K.T.GRASS) continue;
+    var i = y * W.w + x; if (W.zone[i] === 6 || W.zone[i + 1] === 6 || W.ter[i] !== K.T.GRASS || K.TSPEED[W.ter[i + 1]] <= 0) continue;
     var dp = K.dist(x, y, W.pond.x, W.pond.y);
     var s = -Math.abs(dp - 7) + K.hash2(x, y) * 2;
     if (s > bs) { bs = s; best = { x: x, y: y }; }
@@ -305,6 +306,8 @@ K.addStruct = function (W, type, x, y, by) {
   var s = { id: W.nid++, type: type, x: x, y: y, by: by, t: W.t };
   W.built = W.built || {}; if (!W.built[type]) W.built[type] = { t: W.t, by: by };
   if (type === 'fire' || type === 'kiln') s.fuel = 0.6;
+  if (K.STRUCTS[type].roof) s.roofHealth = 1;
+  if (type === 'cistern') s.water = 0;
   if (type === 'cache') s.inv = [];
   if (type === 'shrine') s.inv = [];
   W.structs.push(s);
@@ -324,8 +327,17 @@ K.stationsNear = function (W, x, y, r) {
 };
 K.fuelValue = function (id) { return { stick: .12, log: .45, charcoal: .55, grass: .04, bark: .06, reed: .04, leaf: .02 }[id] || 0; };
 K.roofAt = function (W, x, y) {
-  for (var i = 0; i < W.structs.length; i++) { var s = W.structs[i]; if (K.STRUCTS[s.type].roof && Math.abs(s.x - x) < 0.6 && Math.abs(s.y - y) < 0.6) return s; }
+  for (var i = 0; i < W.structs.length; i++) { var s = W.structs[i]; if (K.STRUCTS[s.type].roof && (s.roofHealth == null || s.roofHealth >= 0.45) && Math.abs(s.x - x) < 0.6 && Math.abs(s.y - y) < 0.6) return s; }
   return null;
+};
+K.buildable = function (W, x, y, type) {
+  if (!K.walkable(W, x, y) || K.structAt(W, x, y) || K.objAt(W, x, y)) return false;
+  var t = K.ter(W, x, y);
+  if (type === 'raft') {
+    return t === K.T.SAND && (K.isSea(W, x + 1, y) || K.isSea(W, x - 1, y) ||
+      K.isSea(W, x, y + 1) || K.isSea(W, x, y - 1));
+  }
+  return t !== K.T.MARSH && t !== K.T.STREAM;
 };
 // find a free buildable tile near (x,y)
 K.freeTileNear = function (W, x, y, maxR, avoid) {
@@ -335,10 +347,7 @@ K.freeTileNear = function (W, x, y, maxR, avoid) {
     for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       var nx = x + dx, ny = y + dy;
-      if (!K.walkable(W, nx, ny)) continue;
-      var t = K.ter(W, nx, ny); if (t === K.T.MARSH || t === K.T.STREAM) continue;
-      if (K.structAt(W, nx, ny)) continue;
-      var o = K.objAt(W, nx, ny); if (o && o.k.indexOf('tree') === 0) continue;
+      if (!K.buildable(W, nx, ny)) continue;
       if (avoid && avoid(nx, ny)) continue;
       cands.push([nx, ny]);
     }
@@ -437,7 +446,18 @@ K.worldTick = function (W) {
     }
   }
   if (t % 6 === 0) K.animalsTick(W);
-  if (t % 120 === 0) K.growTick(W);
+  if (t % 120 === 0) {
+    var weatherWear = { rain: 0.012, storm: 0.025, snow: 0.008 }[W.weather.k] || 0;
+    if (weatherWear) W.structs.forEach(function (s) {
+      if (s.type === 'cistern' && (W.weather.k === 'rain' || W.weather.k === 'storm')) {
+        s.water = Math.min(6, s.water + (W.weather.k === 'storm' ? 0.75 : 0.4));
+      }
+      if (!K.STRUCTS[s.type].roof) return;
+      var health = s.roofHealth == null ? 1 : s.roofHealth;
+      s.roofHealth = Math.max(0, health - weatherWear * (s.type === 'hut' ? 0.6 : 1));
+    });
+    K.growTick(W);
+  }
   if (t % 200 === 0) K.spoilTick(W);
   if (t % 200 === 100) K.tidyTick(W);
   if (t % 300 === 0) K.snareTick(W);
@@ -477,7 +497,7 @@ K.growTick = function (W) {
     } else if (o.k === 'stump' && o.age > 5) W.obj[i] = { k: 'sapling', n: 0, f: 0, v: o.v || 'tree_oak', age: 0 };
     else if (o.k === 'sapling' && o.age > (o.v && o.v.indexOf('bush') === 0 ? 2 : 3.5)) {
       var nk = o.v || 'tree_oak', nr = K.REGROW[nk];
-      W.obj[i] = { k: nk, n: nr ? 1 : 0, f: 0, age: 0, by: o.by };
+      W.obj[i] = { k: nk, n: nr ? 1 : 0, f: 0, age: 0, by: o.by, planted: o.planted };
       K.event(W, 'grown', i % W.w, (i / W.w) | 0, { k: nk, by: o.by });
     } else if ((o.k === 'mushroom' || o.k === 'mushroom_spot') && o.n < 1 && o.age > 0.5) W.obj[i] = null;
     else if ((o.k === 'stones' || o.k === 'shells' || o.k === 'driftwood') && o.n < 1 && (!K.REGROW[o.k] || o.age > 2)) W.obj[i] = null;
@@ -486,7 +506,11 @@ K.growTick = function (W) {
   for (i = 0; i < W.wear.length; i++) {
     if (W.wear[i] > 0) {
       W.wear[i] *= 0.996;
-      if (W.ter[i] === K.T.PATH && W.wear[i] < 6) { W.ter[i] = K.T.GRASS; K._terDirty = true; }
+      if (W.ter[i] === K.T.PATH && W.wear[i] < 6) {
+        W.ter[i] = (W.pathGround && W.pathGround[i]) || K.T.GRASS;
+        if (W.pathGround) delete W.pathGround[i];
+        K._terDirty = true;
+      }
     }
     if (W.ter[i] === K.T.BURNT && K.chance(dt / 3)) { W.ter[i] = K.T.GRASS; K._terDirty = true; }
   }
@@ -506,18 +530,27 @@ K.growTick = function (W) {
     if (W.t - sd.t < sd.wait) continue;
     W.seedlings.splice(k, 1);
     var si = K.idx(W, sd.x, sd.y);
-    if (W.obj[si] || !K.walkable(W, sd.x, sd.y) || K.structAt(W, sd.x, sd.y)) continue;
-    W.obj[si] = { k: 'sapling', n: 0, f: 0, v: sd.v, age: 0, by: sd.by };
+    if (!K.plantable(W, sd.x, sd.y, sd.v)) continue;
+    W.obj[si] = { k: 'sapling', n: 0, f: 0, v: sd.v, age: 0, by: sd.by, planted: sd.planted };
     K.event(W, 'sprout', sd.x, sd.y, { by: sd.by, v: sd.v, planted: sd.planted });
   }
 };
 K.seedKind = function (id) {
   return { apple: 'tree_fruit', nut: 'tree_oak', berry_red: 'bush_red', berry_blue: 'bush_blue', berry_gold: 'bush_gold', grain: 'grain', coconut: 'tree_palm' }[id];
 };
+K.plantable = function (W, x, y, kind) {
+  if (!K.buildable(W, x, y)) return false;
+  var t = K.ter(W, x, y);
+  return t === K.T.GRASS || t === K.T.MEADOW || t === K.T.SOIL ||
+    (kind === 'tree_palm' && t === K.T.SAND);
+};
 K.dropSeed = function (W, x, y, id, by, planted) {
-  var v = K.seedKind(id); if (!v) return;
-  if (!planted && !K.chance(0.14)) return;
-  W.seedlings.push({ x: Math.round(x), y: Math.round(y), v: v, by: by, t: W.t, wait: planted ? K.DAY * 0.6 : K.DAY * K.rf(1, 2.5), planted: planted });
+  var v = K.seedKind(id);
+  x = Math.round(x); y = Math.round(y);
+  if (!v || !K.plantable(W, x, y, v) || W.seedlings.some(function (seed) { return seed.x === x && seed.y === y; })) return false;
+  if (!planted && !K.chance(0.14)) return false;
+  W.seedlings.push({ x: x, y: y, v: v, by: by, t: W.t, wait: planted ? K.DAY * 0.6 : K.DAY * K.rf(1, 2.5), planted: planted });
+  return true;
 };
 
 // The island tidies itself the way nature does: litter weathers away, cold fires crumble,
@@ -589,7 +622,10 @@ K.animalsTick = function (W) {
     if (scared) spd *= 2.2;
     var ok = function (x, y) {
       if (!K.inb(W, x, y)) return false;
-      if (an.k === 'fish') return K.isWater(W, x, y) && K.nearLand(W, x, y, 3);
+      if (an.k === 'fish') {
+        var fresh = K.isFresh(W, Math.round(an.x), Math.round(an.y));
+        return (fresh ? K.isFresh(W, x, y) : K.isSea(W, x, y)) && K.nearLand(W, x, y, 3);
+      }
       if (an.k === 'crab') return K.ter(W, x, y) === K.T.SAND;
       return K.walkable(W, x, y) && !K.onIslet(W, x, y);
     };
@@ -629,6 +665,7 @@ K.wearStep = function (W, x, y) {
   var i = K.idx(W, x, y), t = W.ter[i];
   W.wear[i] += 1;
   if (W.wear[i] > 45 && (t === K.T.GRASS || t === K.T.MEADOW || t === K.T.FOREST)) {
+    (W.pathGround || (W.pathGround = {}))[i] = t;
     W.ter[i] = K.T.PATH; K._terDirty = true;
     var o = W.obj[i]; if (o && (o.k === 'tallgrass' || o.k === 'flowers')) W.obj[i] = null;
   }

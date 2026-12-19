@@ -6,6 +6,7 @@ var $ = function (id) { return document.getElementById(id); };
 U.GOALS = {
   drink: 'Get a drink', eat: 'Find food', sleep: 'Sleep', warm: 'Get warm', heal: 'Get well', talk: 'Be with the other', share: 'Share food', teach: 'Teach something',
   comfort: 'Comfort the other', watch: 'Watch and learn', gift: 'Give a gift', explore: 'Explore', experiment: 'Experiment', collect: 'Pick things up', make: 'Make something',
+  industry: 'Make stronger tools', homestead: 'Improve the home', repair: 'Mend the roof',
   fuel: 'Feed the fire', relight: 'Relight the fire', stock: 'Store food', art: 'Make art', music: 'Play music', cookdish: 'Invent a dish', garden: 'Plant', pray: 'Speak to the sky',
   snare: 'Check the snare', voyage: 'Cross the sea', 'return': 'Go home across the sea', home: 'Go home', rest: 'Rest', wander: 'Wander', down: 'Collapsed'
 };
@@ -403,7 +404,7 @@ U.peek = function (W, x, y, sx, sy) {
   var o = K.objAt(W, x, y);
   if (o) { var n = K.OBJ_NAMES[o.k] || o.k; if (o.k.indexOf('bush') === 0 || o.k === 'tree_fruit' || o.k === 'tree_oak' || o.k === 'grain' || o.k === 'nest') n += (o.f >= 1 ? ' · ' + Math.floor(o.f) + ' ripe' : ' · none ripe'); lines.push(n); }
   var s = K.structAt(W, x, y);
-  if (s) { var sn = K.STRUCTS[s.type].name + (s.fuel != null ? (s.fuel > 0 ? ' · burning' : ' · cold') : '') + (s.caught ? ' · caught something' : ''); lines.push(sn + ' · made by ' + K.nameOf(W, W.agents[s.by] || W.agents[0])); if (s.item) lines.push(K.iname(s.item)); if (s.inv && s.inv.length) lines.push('holds ' + s.inv.length + ' things'); }
+  if (s) { var sn = K.STRUCTS[s.type].name + (s.fuel != null ? (s.fuel > 0 ? ' · burning' : ' · cold') : '') + (s.caught ? ' · caught something' : ''); lines.push(sn + ' · made by ' + K.nameOf(W, W.agents[s.by] || W.agents[0])); if (s.type === 'cistern') lines.push(s.water >= 1 ? 'Rainwater: ' + Math.floor(s.water) + ' drinks' : 'Waiting for rain'); if (s.roofHealth != null && s.roofHealth <= 0.68) lines.push(s.roofHealth < 0.45 ? 'Roof leaks' : 'Roof needs mending'); if (s.item) lines.push(K.iname(s.item)); if (s.inv && s.inv.length) lines.push('holds ' + s.inv.length + ' things'); }
   var g = K.groundAt(W, x, y); if (g.length) lines.push('On the ground: ' + K.listText(g.slice(0, 4).map(K.iname)));
   W.animals.forEach(function (an) { if (Math.round(an.x) === x && Math.round(an.y) === y) lines.push('A ' + an.k); });
   var el = $('peek'); el.innerHTML = lines.map(function (l) { return K.esc(l); }).join('<br>');

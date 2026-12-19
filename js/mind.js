@@ -111,7 +111,7 @@ K.bodyTick = function (W, a) {
     n.energy += (1 / 650) * bed;
   } else n.energy -= 1 / 4300; // a full day awake leaves them tired by night, not by noon
   var other = K.findOther(W, a);
-  var near = other && !other.onIsletDiff && K.dist(a.x, a.y, other.x, other.y) < 3.5;
+  var near = other && K.dist(a.x, a.y, other.x, other.y) < 3.5;
   if (W.convo && (W.convo.a === a.idn || W.convo.b === a.idn)) n.social += 1 / 160;
   else if (near && !a.asleep) n.social += 1 / 3000;
   else n.social -= 1 / 3200;
@@ -139,7 +139,7 @@ K.bodyTick = function (W, a) {
   // pending sickness from something eaten
   if (a.pendingSick && t >= a.pendingSick.t) { K.getSick(W, a, a.pendingSick); a.pendingSick = null; }
   // collapse
-  if (!a.down && n.health <= 0.04) {
+  if (!a.down && n.health <= 0.04 && !(a.act && a.act.k === 'sail')) {
     a.down = true; a.asleep = false; a.plan = []; a.act = null; a.path = null; a.goal = { g: 'down', u: 9, why: 'collapsed' };
     a.doing = 'collapsed'; K.think(a, 'collapse');
     K.remember(W, a, 'down', 'Everything went dark. I fell and could not get up.', -0.9, 0.95, { core: 1, subj: 'the day I fell' });
@@ -167,8 +167,13 @@ K.effTemp = function (W, a) {
   W.structs.forEach(function (s) {
     var d = K.dist(s.x, s.y, x, y), def = K.STRUCTS[s.type];
     if (K.isLit(s) && d < 3.2) T += def.warm * (1 - d / 3.6) * Math.min(1, s.fuel * 3);
-    else if (def.roof && d < 0.8) T += def.warm;
+    else if (def.roof && d < 0.8) T += def.warm * (s.roofHealth == null ? 1 : s.roofHealth);
   });
+  for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+    var bx = Math.round(x) + dx, by = Math.round(y) + dy;
+    var tree = K.objAt(W, bx, by);
+    if (tree && tree.k === 'burning') T += Math.max(0, 12 * (1 - K.dist(bx, by, x, y) / 3));
+  }
   a.worn.forEach(function (it) { var dd = K.ITEMS[it.id]; if (dd.warm) T += dd.warm; });
   var o = K.findOther(W, a);
   if (o && K.dist(o.x, o.y, x, y) < 1.3) T += 3;
@@ -257,6 +262,7 @@ K.perceive = function (W, a) {
   if (o2 && K.dist(o2.x, o2.y, a.x, a.y) <= R + 1) {
     var wasAway = t - a.om.lastT > K.DAY * 0.3;
     a.om.lastX = o2.x; a.om.lastY = o2.y; a.om.lastT = t;
+    if (o2.needs.food >= 0.45) a.om.estHunger = 0;
     a.om.estMood = K.lerp(a.om.estMood, K.mood(o2), 0.3);
     a.om.sick = o2.sick > 0.15 || o2.down;
     a.om.doing = o2.goal ? o2.goal.g : null;
@@ -385,18 +391,20 @@ K.goals = function (W, a) {
   if (a.sick > 0.1 || n.health < 0.5) add('heal', (1 - n.health) * 1.8 + a.sick, 'unwell');
   if (a.onIslet) add('return', 0.25 + (t - (a.isletT || t)) / K.DAY * 0.8 + (1 - n.water) * 1.2, 'far from home');
   // people
-  if (other && !other.down && !a.onIslet === !other.onIslet) {
+  if (other && !other.down && K.sameLand(W, a.x, a.y, other.x, other.y)) {
     var social = (1 - n.social) * (0.55 + tr.extra * 0.9) + a.em.lonely * 0.8 + a.om.aff * 0.15;
     if (other.asleep) social *= 0.1;
     if (evening && !other.asleep && K.dist(a.x, a.y, other.x, other.y) < 10) social += 0.35;
     add('talk', social, 'wants company');
-    if (a.om.estHunger > 0.6 && K.foodInInv(a).length && tr.agree > 0.4) add('share', 0.7 + tr.agree * 0.8 + a.om.aff * 0.5, oname + ' is hungry');
+    if (a.om.estHunger > 0.6 && n.food > 0.35 && K.foodInInv(a).some(function (it) { return !it.given; }) && tr.agree > 0.4) add('share', 0.7 + tr.agree * 0.8 + a.om.aff * 0.5, oname + ' is hungry');
     var teach = K.teachable(W, a);
     if (teach && !other.asleep) add('teach', (0.35 + tr.agree * 0.35 + tr.extra * 0.25) * (0.5 + a.om.aff), 'could teach ' + oname, teach);
     if (a.om.estMood < -0.3 && !other.asleep) add('comfort', (0.3 - a.om.estMood) * tr.agree * (0.6 + a.om.aff), oname + ' seems unhappy');
     if (other.goal && (other.goal.g === 'make' || other.goal.g === 'experiment') && other.act && other.act.k === 'craft' && K.dist(a.x, a.y, other.x, other.y) < 8 && !(a.recipes[other.act.rid]))
       add('watch', 0.55 + tr.open * 0.6, oname + ' is making something');
-    var gift = K.invFind(a, 'crown') || a.inv.find(function (it) { return it.d && it.d.art && it.d.for === other.idn; });
+    var gift = a.inv.find(function (it) {
+      return !it.given && (it.id === 'crown' || (it.d && it.d.art && it.d.by === a.idn && it.d.for === other.idn));
+    });
     if (gift && a.om.aff > 0.2) add('gift', 0.9 + a.om.aff, 'a gift for ' + oname, gift);
   }
   if (other && other.down && !a.down) add('comfort', 2.5 + tr.agree, oname + ' collapsed');
@@ -408,6 +416,28 @@ K.goals = function (W, a) {
   // known recipes that answer a want
   var best = K.bestMake(W, a);
   if (best) add('make', best.u, best.why, best.rid);
+  var communityHas = function (rid) {
+    return W.agents.some(function (p) { return p.recipes[rid] && p.recipes[rid].uses > 0; });
+  };
+  var metalwork = !communityHas('copper_axe') || K.projectReady(W, 'mirror') && (!communityHas('mirror') || !communityHas('bell'));
+  var wantsIndustry = !K.hasTool(a, 'chop') || !K.knownFire(W, a) || metalwork && K.projectReady(W, 'kiln');
+  if (!a.onIslet && !night && wantsIndustry && (a.known.kinds.copper_vein || a.recipes.brick || a.recipes.kiln || a.home)) {
+    var partnerWorking = other && !other.down && other.goal && other.goal.g === 'industry';
+    if (!partnerWorking) add('industry', 1.35 + tr.open * 0.3, 'wants to make stronger tools from copper');
+  }
+  if (!a.onIslet) {
+    var hut = K.structsOf(W, 'hut')[0];
+    var repair = W.structs.find(function (s) {
+      return (s.type === 'hut' || !hut && s.type === 'shelter') && a.bmS[s.id] && s.roofHealth <= 0.68;
+    });
+    if (repair && !(other && other.goal && other.goal.g === 'repair' && other.goal.data === repair.id)) {
+      add('repair', 1.15 + (1 - repair.roofHealth), 'the roof is wearing through', repair.id);
+    }
+    var unfinished = !hut || ['bench', 'cache', 'rack', 'chime', 'cistern'].some(function (type) { return !K.structsOf(W, type).length; });
+    if (!night && unfinished && a.home && !(other && other.goal && other.goal.g === 'homestead')) {
+      add('homestead', (hut ? 1.1 : 1.5) + tr.consc * 0.18, hut ? 'wants to make home more comfortable' : 'wants a dry home for both of them');
+    }
+  }
   // fire keeping
   var fire = K.knownFire(W, a);
   if (fire) {
@@ -417,14 +447,20 @@ K.goals = function (W, a) {
   }
   // food stores
   var s = K.seasonOf(t), stock = K.foodStock(W, a);
-  if ((s === 2 || s === 3 || tr.consc > 0.7) && stock < 6 + (s >= 2 ? 4 : 0)) add('stock', (0.35 + tr.consc * 0.6) * (s >= 2 ? 1.4 : 0.6) * (1 - stock / 12), 'food stores: ' + stock);
+  if (s === 2 && n.food > 0.44 && stock < 20) add('stock', 1.3 + tr.consc * 0.6 - stock / 35, 'putting food by before winter');
+  else if ((s === 3 || tr.consc > 0.7) && n.food > 0.5 && stock < 8) add('stock', 0.45 + tr.consc * 0.45, 'keeping food in reserve');
   // making beautiful things, music
   var artR = ['carving', 'painted_stone', 'necklace', 'crown'].filter(function (r) { return a.recipes[r]; });
   if (artR.length) add('art', (1 - n.fun) * (0.4 + tr.open * 0.5) + (a.hobby === 'carving' ? 0.2 : 0) + a.om.aff * 0.1, 'wants to make something beautiful', K.pick(artR));
   var inst = a.inv.find(function (it) { return K.hasTag(it.id, 'music'); });
   if (inst) add('music', (1 - n.fun) * (0.5 + tr.extra * 0.4) + (evening ? 0.35 : 0) + (a.hobby === 'singing' ? 0.2 : 0), 'feels like playing', inst.id);
   if (a.recipes.dish && K.foodInInv(a).length >= 2 && fire) add('cookdish', (1 - n.fun) * 0.5 + tr.open * 0.3 + (a.hobby === 'cooking' ? 0.3 : 0), 'wants to invent a dish');
-  if (a.recipes.plant && K.seedsInInv(a).length && a.home) add('garden', 0.3 + tr.consc * 0.5, 'could plant seeds', null);
+  if (a.recipes.plant && a.home && n.food >= 0.5 && K.seasonOf(t) < 3 && K.seedsInInv(a).length) {
+    var nearby = function (x, y) { return K.dist(x, y, a.home.x, a.home.y) <= 7; };
+    var pendingPlots = W.seedlings.filter(function (s) { return s.planted && nearby(s.x, s.y); }).length;
+    var planted = W.obj.filter(function (o, tile) { return o && o.planted && nearby(tile % W.w, Math.floor(tile / W.w)); }).length;
+    if (pendingPlots + planted < 6) add('garden', 0.5 + tr.consc * 0.5 + (K.structsOf(W, 'hut').length ? 0.3 : 0), 'wants food growing near home');
+  }
   if (a.sky.b > 0.4 && K.structsOf(W, 'shrine').length && t - a.sky.lastOffer > K.DAY * 0.8) add('pray', a.sky.b * 0.7, 'thinking of the sky');
   if (K.structsOf(W, 'snare').some(function (q) { return a.bmS[q.id] && a.bmS[q.id].caught; })) add('snare', 0.9, 'something in the snare');
   if ((a.desires.travel || 0) > 0.5 && !a.onIslet && K.canVoyage(W, a) && !a.known.isletVisited) add('voyage', a.desires.travel * (0.6 + tr.open * 0.5), 'the far island');
@@ -460,10 +496,16 @@ K.foodInInv = function (a) {
   return a.inv.filter(function (it) { var k = a.known.items[it.id]; return K.isFood(it.id) && !(k && k.tox > 0.45); });
 };
 K.seedsInInv = function (a) { return a.inv.filter(function (it) { return !!K.seedKind(it.id) && !(it.id === K.W.poison && a.known.items[it.id] && a.known.items[it.id].tox > 0.5); }); };
+K.storesWell = function (W, id) {
+  var d = K.ITEMS[id];
+  return d.food >= 0.1 && !d.spoil && !K.hasTag(id, 'container') && K.itemTox(id, W) <= 0;
+};
 K.foodStock = function (W, a) {
-  var n = K.foodInInv(a).length;
-  for (var sid in a.bmS) { var s = a.bmS[sid]; if (s.n) n += s.n.filter(function (id) { return K.isFood(id); }).length; }
-  if (a.home) { var g = a.bmG[K.idx(W, a.home.x, a.home.y)]; if (g) n += g.filter(function (id) { return K.isFood(id); }).length; }
+  var n = 0;
+  for (var sid in a.bmS) {
+    var s = a.bmS[sid];
+    if (s.type === 'cache' && s.n) n += s.n.filter(function (id) { return K.storesWell(W, id); }).length;
+  }
   return n;
 };
 K.frontierCount = function (W, a) {
@@ -490,7 +532,7 @@ K.ownsOutput = function (W, a, r) {
     var type = r.out.s;
     if (type === 'fire') return W.structs.some(function (s) { return s.type === 'fire' && a.home && K.dist(s.x, s.y, a.home.x, a.home.y) < 6; });
     var count = W.structs.filter(function (s) { return s.type === type; }).length;
-    var limit = { bed: 2, shelter: 1, hut: 2, snare: 2, decor: 99, shrine: 1, rack: 1, quern: 1, kiln: 1, cache: 1, raft: 1, bench: 1, chime: 1 }[type] || 1;
+    var limit = { bed: 2, shelter: 1, hut: 1, snare: 2, decor: 99, shrine: 1, rack: 1, quern: 1, kiln: 1, cache: 1, raft: 1, bench: 1, chime: 1 }[type] || 1;
     if (type === 'hut' || type === 'bed') return count >= limit || (type === 'bed' && K.structsOf(W, 'hut').length > 0);
     if (type === 'shelter') return count >= 1 || K.structsOf(W, 'hut').length > 0;
     return count >= limit;
@@ -503,6 +545,7 @@ K.bestMake = function (W, a) {
   var best = null;
   for (var rid in a.recipes) {
     var r = K.RID[rid]; if (!r || r.art || rid === 'cook' || rid === 'dish' || rid === 'knap' && K.bestTool(a, 'cut') > 0) continue;
+    if (a.cool['make:' + rid] > W.t || !K.projectReady(W, rid)) continue;
     if (rid === 'shrine' && a.sky.b < 0.4) continue;
     var want = 0, why = '';
     r.serves.forEach(function (d) { var v = a.desires[d] || 0; if (v > want) { want = v; why = d; } });
@@ -551,14 +594,14 @@ K.decide = function (W, a) {
       if (changed) a.goalSince = W.t;
       return;
     }
-    a.cool[g.g] = W.t + (K.isUrgent(g.g) ? 60 : 300);
+    a.cool[g.g === 'make' ? 'make:' + g.data : g.g] = W.t + (K.isUrgent(g.g) ? 60 : 300);
   }
   a.goal = { g: 'wander', u: 0.1, why: 'nothing works', t0: W.t };
   a.plan = [{ a: 'wait', dur: 40 }];
 };
 // Is something far more pressing than what I'm doing?
 K.checkInterrupt = function (W, a) {
-  if (!a.goal || a.goal.g === 'down') return;
+  if (!a.goal || a.goal.g === 'down' || (a.act && a.act.k === 'sail')) return;
   var G = K.goals(W, a);
   a.delib = G.slice(0, 7).map(function (g) { return { g: g.g, u: g.u, why: g.why }; });
   var top = G[0]; if (!top || top.g === a.goal.g) return;

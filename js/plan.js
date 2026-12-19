@@ -12,14 +12,14 @@ K.idsFor = function (spec) {
   return out;
 };
 K.sameLand = function (W, x1, y1, x2, y2) { return K.onIslet(W, Math.round(x1), Math.round(y1)) === K.onIslet(W, Math.round(x2), Math.round(y2)); };
-K.simOf = function (a) { var inv = {}; a.inv.forEach(function (it) { inv[it.id] = (inv[it.id] || 0) + 1; }); return { inv: inv, x: a.x, y: a.y, budget: 400 }; };
-K.simClone = function (s) { return { inv: Object.assign({}, s.inv), x: s.x, y: s.y, budget: s.budget, last: s.last }; };
-K.simCommit = function (dst, src) { dst.inv = src.inv; dst.x = src.x; dst.y = src.y; dst.budget = src.budget; dst.last = src.last; };
+K.simOf = function (a) { var inv = {}; a.inv.forEach(function (it) { inv[it.id] = (inv[it.id] || 0) + 1; }); return { inv: inv, x: a.x, y: a.y, gathered: {}, budget: 400 }; };
+K.simClone = function (s) { return { inv: Object.assign({}, s.inv), x: s.x, y: s.y, gathered: Object.assign({}, s.gathered), budget: s.budget, last: s.last }; };
+K.simCommit = function (dst, src) { dst.inv = src.inv; dst.x = src.x; dst.y = src.y; dst.gathered = src.gathered; dst.budget = src.budget; dst.last = src.last; };
 K.simHasTool = function (sim, spec) { for (var id in sim.inv) if (sim.inv[id] > 0 && K.isTool(id, spec)) return id; return null; };
 
 // nearest believed place to gather item `id` from object kind k
 K.nearestSource = function (W, a, k, s, sim) {
-  var best = null, bd = 1e9;
+  var best = null, bd = 1e9, gathered = sim.gathered || {};
   if (k === 't_sand' || k === 't_clay') {
     var tt = k === 't_sand' ? K.T.SAND : K.T.CLAY;
     for (var i = 0; i < W.ter.length; i++) {
@@ -32,8 +32,8 @@ K.nearestSource = function (W, a, k, s, sim) {
   }
   for (var key in a.bm) {
     var b = a.bm[key]; if (b.k !== k) continue;
-    if (s.r === 'f' && b.f < 1) continue;
-    if (s.r === 'n' && b.n < 1) continue;
+    if (s.r && b[s.r] <= (gathered[key + ':' + s.r] || 0)) continue;
+    if (gathered[key + ':felled']) continue;
     var i2 = +key, x2 = i2 % W.w, y2 = (i2 / W.w) | 0;
     if (!K.sameLand(W, x2, y2, sim.x, sim.y)) continue;
     if (a.bad && a.bad[i2] && W.t - a.bad[i2] < 400) continue;
@@ -53,7 +53,7 @@ K.obtain = function (W, a, spec, sim, depth, opts) {
   if (depth > 4) return null;
   var cands = [];
   // things lying on the ground that I remember
-  for (var gk in a.bmG) {
+  for (var gk in opts.stock ? {} : a.bmG) {
     var gl = a.bmG[gk]; if (!gl) continue;
     for (var j = 0; j < gl.length; j++) {
       if (!K.matches(gl[j], spec) || !ok(gl[j])) continue;
@@ -65,7 +65,7 @@ K.obtain = function (W, a, spec, sim, depth, opts) {
     }
   }
   // stores
-  for (var sid in a.bmS) {
+  for (var sid in opts.stock ? {} : a.bmS) {
     var bs = a.bmS[sid]; if (!bs.n) continue;
     var hit = bs.n.find(function (q) { return K.matches(q, spec) && ok(q); });
     if (hit && K.sameLand(W, bs.x, bs.y, sim.x, sim.y)) cands.push({ cost: K.dist(bs.x, bs.y, sim.x, sim.y) + 3, kind: 'store', sid: +sid, x: bs.x, y: bs.y, id: hit });
@@ -113,6 +113,12 @@ K.obtain = function (W, a, spec, sim, depth, opts) {
       }
       steps.push({ a: 'go', x: cd.x, y: cd.y, adj: true });
       steps.push({ a: 'gather', x: cd.x, y: cd.y, k: cd.k, i: cd.id });
+      var tile = K.idx(W, cd.x, cd.y);
+      if (cd.s.r) {
+        var stock = tile + ':' + cd.s.r;
+        s2.gathered[stock] = (s2.gathered[stock] || 0) + 1;
+      }
+      if (cd.s.fell) s2.gathered[tile + ':felled'] = true;
       s2.x = cd.x; s2.y = cd.y; s2.last = cd.id;
     } else if (cd.kind === 'recipe') {
       steps = K.planRecipe(W, a, K.RID[cd.rid], s2, depth + 1, { want: cd.outs });
@@ -133,14 +139,14 @@ K.obtainTool = function (W, a, spec, sim, depth) {
   return steps;
 };
 // where would I find a station of this kind?
-K.findStation = function (W, a, st, sim) {
+K.findStation = function (W, a, st, sim, allowCold) {
   var best = null, bd = 1e9;
   for (var sid in a.bmS) {
     var s = a.bmS[sid], def = K.STRUCTS[s.type];
     if (!def.station || def.station.indexOf(st) < 0) continue;
     var real = W.structs.find(function (q) { return q.id === +sid; });
     if (!real) continue;
-    if ((s.type === 'fire' || s.type === 'kiln') && !(real.fuel > 0.05)) continue;
+    if (!allowCold && (s.type === 'fire' || s.type === 'kiln') && !(real.fuel > 0.05)) continue;
     if (!K.sameLand(W, s.x, s.y, sim.x, sim.y)) continue;
     var d = K.dist(s.x, s.y, sim.x, sim.y); if (d < bd) { bd = d; best = real; }
   }
@@ -153,10 +159,30 @@ K.allowedFor = function (a, r, spec) {
   if (!ex.length) return null;
   return function (id) { return ex.indexOf(id) >= 0; };
 };
+// Large projects follow time spent living with the previous improvement.
+K.projectReady = function (W, rid) {
+  if (W.agents.some(function (a) { return a.recipes[rid] && a.recipes[rid].uses > 0; })) return true;
+  var built = W.built || {};
+  var since = function (type, days) {
+    var first = built[type] || K.structsOf(W, type)[0];
+    return first && W.t - first.t >= K.DAY * days;
+  };
+  switch (rid) {
+    case 'hut': return K.dayOf(W.t) >= 8 && (since('shelter', 3) || since('fire', 5));
+    case 'bench': return since('hut', 2);
+    case 'chime': return since('hut', 6);
+    case 'cistern': return since('hut', 4);
+    case 'kiln': return K.dayOf(W.t) >= 15 && since('hut', 4);
+    case 'smelt': return K.dayOf(W.t) >= 20 && since('kiln', 2);
+    case 'glass': case 'bell': return since('kiln', 8);
+    case 'mirror': return since('kiln', 12);
+  }
+  return true;
+};
 // Plan a whole recipe. Leaves the product in sim (sim.last).
 K.planRecipe = function (W, a, r, sim, depth, opts) {
   opts = opts || {};
-  if (depth > 4 || sim.budget < 0) return null;
+  if (depth > 4 || sim.budget < 0 || !K.projectReady(W, r.id)) return null;
   var steps = [];
   var forced = opts.ids ? opts.ids.slice() : null;
   for (var i = 0; i < r.in.length; i++) {
@@ -179,7 +205,7 @@ K.planRecipe = function (W, a, r, sim, depth, opts) {
   }
   var site = null;
   if (r.st) {
-    var st = K.findStation(W, a, r.st, sim);
+    var st = K.findStation(W, a, r.st, sim, opts.industry);
     if (!st) {
       if (r.st === 'fire' && depth < 3) {
         var fr = a.recipes.campfire ? K.RID.campfire : a.recipes.campfire_ember ? K.RID.campfire_ember : null;
@@ -190,7 +216,17 @@ K.planRecipe = function (W, a, r, sim, depth, opts) {
         steps.push({ a: 'nearfire' });
       } else return null;
     } else {
-      steps.push({ a: 'go', x: st.x, y: st.y, adj: true });
+      if (opts.industry && st.fuel != null) {
+        // Gather fuel before approaching the station. A fire can go out while we travel.
+        var tinder = K.obtain(W, a, 'tinder', sim, depth);
+        var fuel = K.obtain(W, a, 'fuel', sim, depth, { filter: function (id) { return id === 'stick' || id === 'log'; } });
+        if (!tinder || !fuel || !K.simHasTool(sim, 'firestarter')) return null;
+        steps = steps.concat(tinder, fuel, [
+          { a: 'go', x: st.x, y: st.y, adj: true },
+          { a: 'relight', sid: st.id },
+          { a: 'fuel', sid: st.id, i: sim.last }
+        ]);
+      } else steps.push({ a: 'go', x: st.x, y: st.y, adj: true });
       sim.x = st.x; sim.y = st.y;
     }
   }
@@ -204,9 +240,70 @@ K.planRecipe = function (W, a, r, sim, depth, opts) {
   var outs = K.recipeOutIds(r);
   var out = opts.want && opts.want.length ? opts.want[0] : outs[0];
   if (r.id === 'dish') out = 'dish';
-  if (out) { sim.inv[out] = (sim.inv[out] || 0) + 1; sim.last = out; }
+  if (out) { sim.inv[out] = (sim.inv[out] || 0) + (r.n || 1); sim.last = out; }
   else sim.last = null;
   return steps;
+};
+// Pursue a useful next step using materials they have seen and can actually obtain.
+K.planIndustry = function (W, a) {
+  var stages = [];
+  if (!K.hasTool(a, 'cut')) stages.push('knap');
+  if (!K.hasTool(a, 'chop')) stages.push('stone_axe');
+  if (!K.hasTool(a, 'firestarter')) stages.push('fire_drill');
+  if (!K.knownFire(W, a)) {
+    if (K.invCap(a) < 7) stages.push('basket');
+    stages.push('campfire');
+  }
+  if (!K.invFind(a, 'cordage') && (!a.recipes.cordage || !K.hasTool(a, 'chop'))) stages.unshift('cordage');
+  if (!K.structsOf(W, 'kiln').some(function (s) { return a.bmS[s.id]; })) {
+    stages.push('kiln');
+    if (K.invCount(a, 'brick') < 4) stages.push('brick');
+  }
+  if (K.invFind(a, 'copper_axe')) {
+    if (!W.agents.some(function (o) { return o.recipes.mirror && o.recipes.mirror.uses; })) {
+      stages.push('mirror');
+      if (!K.invFind(a, 'glass')) stages.push('glass');
+      if (!K.invFind(a, 'copper')) stages.push('smelt');
+      if (!K.invFind(a, 'charcoal')) stages.push('charcoal');
+    }
+    if (!W.agents.some(function (o) { return o.recipes.bell && o.recipes.bell.uses; })) stages.push('bell');
+  }
+  if (K.invCount(a, 'copper') >= 2 && !K.invFind(a, 'copper_axe')) stages.push('copper_axe');
+  if (K.invFind(a, 'copper') && !K.invFind(a, 'copper_knife')) stages.push('copper_knife');
+  if (!K.invFind(a, 'copper_axe') && K.projectReady(W, 'smelt')) {
+    if (K.invCount(a, 'copper') < 2) stages.push('smelt');
+    if (!K.invFind(a, 'charcoal')) stages.push('charcoal');
+  }
+  for (var i = 0; i < stages.length; i++) {
+    var r = K.RID[stages[i]];
+    if (r.id === 'campfire' && K.invCap(a) < 7) continue;
+    var steps = K.planRecipe(W, a, r, K.simOf(a), 0, { industry: true });
+    if (steps) return steps;
+  }
+  return null;
+};
+K.planHomestead = function (W, a) {
+  var hut = K.structsOf(W, 'hut')[0];
+  var stages = hut ? ['bed', 'cache', 'rack', 'bench', 'chime'] : ['lean_to', 'hut', 'bed'];
+  if (hut && K.projectReady(W, 'cistern') && !K.structsOf(W, 'cistern').length) {
+    stages.push('cistern');
+    if (!K.invFind(a, 'pot')) stages.push(K.invFind(a, 'pot_raw') ? 'fire_pot' : 'pot_raw');
+    if (K.invCount(a, 'brick') < 2) stages.push('brick');
+  }
+  if (!hut && K.hasTool(a, 'chop')) {
+    if (K.invCap(a) < 10) stages.unshift('basket');
+    if (!K.invFind(a, 'rope')) stages.push('rope');
+    if (!K.invFind(a, 'cordage') && !a.recipes.cordage) stages.push('cordage');
+  }
+  for (var i = 0; i < stages.length; i++) {
+    var r = K.RID[stages[i]];
+    // Keep a spare bed nearby after building the hut.
+    if (r.id === 'bed' ? K.structsOf(W, 'bed').length >= 2 :
+      r.id === 'hut' ? K.invCap(a) < 10 : K.ownsOutput(W, a, r)) continue;
+    var steps = K.planRecipe(W, a, r, K.simOf(a), 0, { industry: r.id === 'fire_pot' });
+    if (steps) return steps;
+  }
+  return null;
 };
 K.siteFor = function (W, a, type, sim) {
   var r0 = K._siteFor(W, a, type, sim);
@@ -270,9 +367,9 @@ K.makePlan = function (W, a, g) {
       }
       return [{ a: 'go', who: other.idn }, { a: 'talk', kind: 'comfort' }];
     case 'share':
-      var f = K.foodInInv(a).sort(function (p, q) { return K.itemFood(q) - K.itemFood(p); })[0];
+      var f = K.foodInInv(a).filter(function (it) { return !it.given; }).sort(function (p, q) { return K.itemFood(q) - K.itemFood(p); })[0];
       if (!f) return null;
-      return [{ a: 'go', who: other.idn }, { a: 'give', i: f.id }];
+      return [{ a: 'go', who: other.idn }, { a: 'give', i: f.id, uid: f, share: true }];
     case 'gift': return [{ a: 'go', who: other.idn }, { a: 'give', i: g.data.id, uid: g.data }];
     case 'watch': return [{ a: 'go', who: other.idn, near: 2.2 }, { a: 'watch', dur: 140 }];
     case 'teach':
@@ -285,6 +382,17 @@ K.makePlan = function (W, a, g) {
       return steps;
     case 'explore': return K.planExplore(W, a);
     case 'experiment': return K.planExperiment(W, a);
+    case 'industry': return K.planIndustry(W, a);
+    case 'homestead': return K.planHomestead(W, a);
+    case 'repair': {
+      var roof = W.structs.find(function (s) { return s.id === g.data; });
+      if (!roof) return null;
+      var cover = roof.type === 'hut' ? 'reed' : 'leaf';
+      var patch = K.obtain(W, a, cover, sim, 0);
+      var brace = K.obtain(W, a, 'stick', sim, 0);
+      if (!patch || !brace) return null;
+      return patch.concat(brace, [{ a: 'go', x: roof.x, y: roof.y }, { a: 'repair', sid: roof.id, cover: cover }]);
+    }
     case 'collect': return K.planCollect(W, a);
     case 'make':
       steps = K.planRecipe(W, a, K.RID[g.data], sim, 0);
@@ -298,18 +406,23 @@ K.makePlan = function (W, a, g) {
       if (!fsteps) return null;
       if (g.g === 'relight' && !K.hasTool(a, 'firestarter') && !K.invFind(a, 'ember') && !K.invFind(a, 'torch')) return null;
       return fsteps.concat([{ a: 'go', x: fire.x, y: fire.y, adj: true }, { a: g.g, sid: fire.id }]);
-    case 'stock':
+    case 'stock': {
+      var cache = W.structs.find(function (s) { return s.type === 'cache' && a.bmS[s.id] && K.sameLand(W, a.x, a.y, s.x, s.y); });
+      if (!cache || cache.inv.length >= K.STRUCTS.cache.store) return null;
       steps = [];
-      for (var n = 0; n < 3; n++) {
-        var st = K.obtain(W, a, 'food', sim, 1, { filter: function (id) { var d = K.ITEMS[id]; return !d.spoil && !K.hasTag(id, 'container') && !(a.known.items[id] && a.known.items[id].tox > 0.4) && !(id === 'herb_mint' || id === 'herb_yarrow'); } });
+      var count = 0;
+      for (; count < 4; count++) {
+        var st = K.obtain(W, a, 'food', sim, 1, {
+          stock: true, filter: function (id) {
+            return K.storesWell(W, id) && !(a.known.items[id] && a.known.items[id].tox > 0.4);
+          }
+        });
         if (!st) break;
         steps = steps.concat(st);
       }
-      if (!steps.length) return null;
-      var cache = W.structs.find(function (s) { return s.type === 'cache' && a.bmS[s.id]; });
-      var spot = cache ? { x: cache.x, y: cache.y } : a.home;
-      if (!spot) return null;
-      return steps.concat([{ a: 'go', x: spot.x, y: spot.y, adj: !!cache }, { a: 'store', sid: cache ? cache.id : null }]);
+      if (count < 3) return null;
+      return steps.concat([{ a: 'go', x: cache.x, y: cache.y, adj: true }, { a: 'store', sid: cache.id }]);
+    }
     case 'music': return [{ a: 'play', i: g.data, dur: 160 }];
     case 'cookdish':
       var foods = K.foodInInv(a).filter(function (it) { return it.id !== 'dish'; });
@@ -321,10 +434,13 @@ K.makePlan = function (W, a, g) {
       return steps;
     case 'garden':
       var seed = K.seedsInInv(a)[0]; if (!seed || !a.home) return null;
-      var tile = K.freeTileNear(W, a.home.x + K.ri(-3, 3), a.home.y + K.ri(-3, 3), 4, function (x, y) { var o = K.objAt(W, x, y); return !!o; });
+      var kind = K.seedKind(seed.id);
+      var tile = K.freeTileNear(W, a.home.x, a.home.y, 5, function (x, y) {
+        return !K.plantable(W, x, y, kind) || W.seedlings.some(function (s) { return s.x === x && s.y === y; });
+      });
       if (!tile) return null;
       steps = [{ a: 'go', x: tile[0], y: tile[1] }];
-      if (K.bestTool(a, 'dig') > 0 && K.ter(W, tile[0], tile[1]) !== K.T.SOIL) steps.push({ a: 'till', x: tile[0], y: tile[1] });
+      if (K.bestTool(a, 'dig') > 0 && K.ter(W, tile[0], tile[1]) !== K.T.SOIL && kind !== 'tree_palm') steps.push({ a: 'till', x: tile[0], y: tile[1] });
       steps.push({ a: 'plant', x: tile[0], y: tile[1], i: seed.id });
       return steps;
     case 'pray':
@@ -376,6 +492,12 @@ K.planDrink = function (W, a) {
   var c = a.inv.find(function (it) { return K.hasTag(it.id, 'drink'); });
   if (c) return [{ a: 'eat', i: c.id }];
   var fr = K.waterTiles(W, a, true);
+  var tank = W.structs.find(function (s) {
+    return s.type === 'cistern' && s.water >= 1 && a.bmS[s.id] && K.sameLand(W, a.x, a.y, s.x, s.y);
+  });
+  if (tank && (!fr || K.dist(a.x, a.y, tank.x, tank.y) < fr.d)) {
+    return [{ a: 'go', x: tank.x, y: tank.y }, { a: 'drink', x: tank.x, y: tank.y, sid: tank.id }];
+  }
   var steps;
   if (fr) {
     steps = [{ a: 'go', x: fr.x, y: fr.y, adj: true }, { a: 'drink', x: fr.x, y: fr.y }];
@@ -407,7 +529,7 @@ K.planEat = function (W, a) {
     s += 0.3;
     if (s > bs) { bs = s; best = it; }
   });
-  var fire = K.findStation(W, a, 'fire', K.simOf(a));
+  var fire = a.needs.food >= 0.25 ? K.findStation(W, a, 'fire', K.simOf(a)) : null;
   if (best && a.recipes.cook && fire && K.ITEMS[best.id].cooks && K.dist(fire.x, fire.y, a.x, a.y) < 14) {
     var cooked = K.ITEMS[best.id].cooks;
     K.think(a, 'goal_eat', { x: 'I\'ll cook the ' + K.iname(best) });
@@ -487,7 +609,13 @@ K.planWarm = function (W, a) {
     var ts = K.obtain(W, a, 'tinder', sim, 1);
     if (ts) return ts.concat([{ a: 'go', x: cold.x, y: cold.y, adj: true }, { a: 'relight', sid: cold.id }]);
   }
-  var roof = W.structs.find(function (s) { return K.STRUCTS[s.type].roof && a.bmS[s.id] && K.sameLand(W, s.x, s.y, a.x, a.y); });
+  var roof = null, bestCover = -Infinity;
+  W.structs.forEach(function (s) {
+    var def = K.STRUCTS[s.type];
+    if (!def.roof || !a.bmS[s.id] || !K.sameLand(W, s.x, s.y, a.x, a.y)) return;
+    var score = def.warm * (s.roofHealth == null ? 1 : s.roofHealth) - K.dist(s.x, s.y, a.x, a.y) * 0.3;
+    if (score > bestCover) { bestCover = score; roof = s; }
+  });
   if (roof) return [{ a: 'go', x: roof.x, y: roof.y }, { a: 'warm', dur: 200 }];
   var other = K.findOther(W, a);
   if (other && !other.down && K.sameLand(W, a.x, a.y, other.x, other.y) && a.om.aff > -0.2) { K.think(a, 'goal_warm', { x: 'Maybe together we\'ll be warmer.' }); return [{ a: 'go', who: other.idn, near: 1.1 }, { a: 'warm', dur: 160 }]; }

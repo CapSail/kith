@@ -47,10 +47,20 @@ K.serialize = function (W) {
   o.ter = K.u8ToStr(W.ter); o.zone = K.u8ToStr(W.zone);
   o.wear = Array.prototype.map.call(W.wear, function (v) { return Math.round(v); });
   o.rs = K.rs;
+  var sailing = W.agents.find(function (a) { return a.act && a.act.k === 'sail' && !a.act.passenger; });
+  if (sailing) o.structs = W.structs.map(function (s) {
+    if (s.id !== sailing.act.raft) return s;
+    var saved = Object.assign({}, s);
+    delete saved.sx; delete saved.sy;
+    return saved;
+  });
   o.agents = W.agents.map(function (a) {
     var c = {};
     for (var k in a) { if (k === 'seen' || k === '_fc' || k === '_fcT') continue; c[k] = a[k]; }
     c.seen = K.u8ToStr(a.seen);
+    if (sailing && sailing.act.crew.indexOf(a.idn) >= 0) {
+      c.x = sailing.act.from.x; c.y = sailing.act.from.y;
+    }
     c.act = null; c.path = null; c.plan = []; c.goal = null; c.step = null;
     if (a.asleep) { c.plan = [{ a: 'sleep', sid: a.sleepAt }]; c.asleep = false; }
     return c;
@@ -66,7 +76,21 @@ K.deserialize = function (str) {
   o.wear = new Float32Array(o.wear);
   o.fx = [];
   K.rs = o.rs || 1;
-  o.agents = o.agents.map(function (c) { c.seen = K.strToU8(c.seen, N); return c; });
+  o.agents.forEach(function (c) {
+    c.seen = K.strToU8(c.seen, N);
+    // Older saves can include a resident offshore with the sailing action discarded.
+    if (K.isSea(o, Math.round(c.x), Math.round(c.y))) {
+      var launch = K.structsOf(o, 'raft').find(function (s) {
+        return K.onIslet(o, s.x, s.y) === !!c.onIslet;
+      });
+      if (launch) { c.x = launch.x; c.y = launch.y; }
+    }
+    if (c.known.kinds.copper_vein) c.known.src['copper_vein>copper_ore'] = 1;
+    ['tree_oak', 'tree_pine', 'tree_fruit', 'tree_palm'].forEach(function (k) {
+      if (c.known.kinds[k]) c.known.src[k + '>log'] = 1;
+    });
+  });
+  K.structsOf(o, 'raft').forEach(function (s) { delete s.sx; delete s.sy; });
   K.W = o;
   return o;
 };

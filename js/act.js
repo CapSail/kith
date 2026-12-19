@@ -4,7 +4,7 @@
 K.DESIRE_TAGS.smoke = ['stick', 'flammable', 'tinder'];
 
 K.planFail = function (W, a, why, quiet) {
-  var g = a.goal ? a.goal.g : null;
+  var g = a.goal ? a.goal.g === 'make' ? 'make:' + a.goal.data : a.goal.g : null;
   a.plan = []; a.act = null; a.path = null;
   if (g) a.cool[g] = W.t + (K.isUrgent(g) ? 40 : 180);
   a.goal = null;
@@ -32,6 +32,7 @@ K.doingText = function (W, a, st) {
     case 'give': return 'giving a gift';
     case 'watch': return 'watching closely';
     case 'tend': return 'looking after ' + K.nameOf(W, K.findOther(W, a));
+    case 'repair': return 'mending the roof';
     case 'fuel': return 'feeding the fire';
     case 'relight': return 'lighting the fire again';
     case 'store': return 'putting food away';
@@ -113,6 +114,7 @@ K.startStep = function (W, a) {
     }
     case 'craft': {
       var r = K.RID[st.rid];
+      if (!K.projectReady(W, r.id)) return K.planFail(W, a, 'project', true);
       var plan = K.pickInputs(W, a, r, st.ids);
       if (!plan) return K.planFail(W, a, 'missing');
       var near = K.stationsNear(W, a.x, a.y, 1.8);
@@ -136,6 +138,7 @@ K.startStep = function (W, a) {
     }
     case 'drink': {
       if (!K.adjacent(a, st.x, st.y, 1.6)) { a.plan.unshift(st); a.plan.unshift({ a: 'go', x: st.x, y: st.y, adj: true }); return; }
+      if (st.sid && !W.structs.some(function (s) { return s.id === st.sid && s.water >= 1; })) return K.planFail(W, a, 'dry', true);
       a.act = { k: 'drink', t: 40, st: st };
       return;
     }
@@ -174,8 +177,8 @@ K.startStep = function (W, a) {
     }
     case 'give': {
       if (!other || K.dist(a.x, a.y, other.x, other.y) > 2.2) return K.planFail(W, a, 'far', true);
-      var gi = st.uid && a.inv.indexOf(st.uid) >= 0 ? st.uid : K.invFind(a, st.i);
-      if (!gi) return K.planFail(W, a, 'missing', true);
+      var gi = st.uid ? a.inv.find(function (it) { return it === st.uid; }) : K.invFind(a, st.i);
+      if (!gi || (st.uid && gi.given) || (st.share && !other.down && other.needs.food >= 0.45)) return K.planFail(W, a, 'missing', true);
       K.giveItem(W, a, other, gi);
       a.act = { k: 'wait', t: 20 };
       return;
@@ -185,7 +188,14 @@ K.startStep = function (W, a) {
     case 'fuel': case 'relight': {
       var fire = W.structs.find(function (q) { return q.id === st.sid; });
       if (!fire || !K.adjacent(a, fire.x, fire.y, 1.8)) return K.planFail(W, a, 'far', true);
-      a.act = { k: st.a, t: st.a === 'relight' ? 70 : 20, fire: fire };
+      if (st.a === 'relight' && fire.fuel >= 0.32) return;
+      a.act = { k: st.a, t: st.a === 'relight' ? 70 : 20, fire: fire, fuelId: st.i };
+      return;
+    }
+    case 'repair': {
+      var roof = W.structs.find(function (s) { return s.id === st.sid; });
+      if (!roof || !K.adjacent(a, roof.x, roof.y)) return K.planFail(W, a, 'far', true);
+      a.act = { k: 'repair', t: 100, st: st };
       return;
     }
     case 'store': a.act = { k: 'store', t: 25, sid: st.sid }; return;
@@ -303,7 +313,6 @@ K.runAct = function (W, a) {
   if (act.k === 'hunt') return K.huntTick(W, a);
   if (act.k === 'sail') return K.sailTick(W, a);
   act.t--;
-  if (act.k === 'craft' || act.k === 'try' || act.k === 'gather' || act.k === 'till') a.walk += 0.5;
   if (act.k === 'warm' && a.needs.warmth > 0.92 && act.t > 20) act.t = 20;
   if (act.k === 'tend' && other) {
     if (other.down) { other.needs.health += 1 / 1400; if (other.needs.water < 0.3) other.needs.water += 1 / 600; }
@@ -326,7 +335,7 @@ K.finishAct = function (W, a, act) {
     case 'eat': K.consume(W, a, act.item); break;
     case 'drink': K.finishDrink(W, a, act.st); break;
     case 'fuel': {
-      var f = a.inv.filter(function (it) { return K.fuelValue(it.id) > 0; }).sort(function (p, q) { return K.fuelValue(q.id) - K.fuelValue(p.id); })[0];
+      var f = a.inv.filter(function (it) { return act.fuelId ? it.id === act.fuelId : K.fuelValue(it.id) > 0; }).sort(function (p, q) { return K.fuelValue(q.id) - K.fuelValue(p.id); })[0];
       if (f) { a.inv.splice(a.inv.indexOf(f), 1); act.fire.fuel = Math.min(1, act.fire.fuel + K.fuelValue(f.id)); K.fx(W, 'spark', act.fire.x, act.fire.y); }
       if (a.bmS[act.fire.id]) a.bmS[act.fire.id].fuel = act.fire.fuel;
       break;
@@ -337,19 +346,32 @@ K.finishAct = function (W, a, act) {
       if (ok) {
         a.inv.splice(a.inv.indexOf(tinder), 1);
         var em = K.invFind(a, 'ember'); if (em && !K.hasTool(a, 'firestarter')) a.inv.splice(a.inv.indexOf(em), 1);
-        act.fire.fuel = 0.35; K.fx(W, 'spark', act.fire.x, act.fire.y);
+        act.fire.fuel = Math.max(act.fire.fuel, 0.35); K.fx(W, 'spark', act.fire.x, act.fire.y);
         K.feel(a, 'pride', 0.2); K.feel(a, 'joy', 0.2);
       }
+      break;
+    }
+    case 'repair': {
+      var roof = W.structs.find(function (s) { return s.id === act.st.sid; });
+      var cover = K.invFind(a, act.st.cover), stick = K.invFind(a, 'stick');
+      if (!roof || !cover || !stick || !K.adjacent(a, roof.x, roof.y)) return K.planFail(W, a, 'missing', true);
+      if (roof.roofHealth == null || roof.roofHealth > 0.85) break;
+      a.inv.splice(a.inv.indexOf(cover), 1);
+      a.inv.splice(a.inv.indexOf(stick), 1);
+      roof.roofHealth = 1;
+      K.fx(W, 'build', roof.x, roof.y);
+      K.log(W, K.nameOf(W, a) + ' mended the ' + K.STRUCTS[roof.type].name + ' roof.', 'make', a.idn);
+      K.feel(a, 'pride', 0.2);
       break;
     }
     case 'store': {
       var s = act.sid ? W.structs.find(function (q) { return q.id === act.sid; }) : null;
       var keep = 2;
       a.inv.slice().forEach(function (it) {
-        if (!K.isFood(it.id) || K.ITEMS[it.id].spoil || K.hasTag(it.id, 'container')) return;
+        if (!K.storesWell(W, it.id) || !s || !s.inv || s.inv.length >= K.STRUCTS.cache.store) return;
         if (keep-- > 0) return;
         a.inv.splice(a.inv.indexOf(it), 1);
-        if (s && s.inv && s.inv.length < 20) s.inv.push(it); else K.dropItem(W, a.home ? a.home.x : a.x, a.home ? a.home.y : a.y, it);
+        s.inv.push(it);
       });
       if (s && a.bmS[s.id]) a.bmS[s.id].n = s.inv.map(function (q) { return q.id; });
       K.feel(a, 'pride', 0.1);
@@ -357,8 +379,8 @@ K.finishAct = function (W, a, act) {
     }
     case 'plant': {
       var it2 = K.invFind(a, act.st.i); if (!it2) break;
+      if (!K.dropSeed(W, act.st.x, act.st.y, it2.id, a.idn, true)) return K.planFail(W, a, 'site', true);
       a.inv.splice(a.inv.indexOf(it2), 1);
-      K.dropSeed(W, act.st.x, act.st.y, it2.id, a.idn, true);
       a.recipes.plant.uses++;
       K.think(a, 'goal_garden', { x: K.iname(it2.id) });
       if (!a.plantedOnce) { a.plantedOnce = 1; K.log(W, K.nameOf(W, a) + ' planted ' + K.iname(it2.id) + ' on purpose for the first time.', 'make', a.idn); }
@@ -366,7 +388,7 @@ K.finishAct = function (W, a, act) {
     }
     case 'till': {
       var ti = K.idx(W, act.st.x, act.st.y);
-      if (W.ter[ti] === K.T.GRASS || W.ter[ti] === K.T.MEADOW || W.ter[ti] === K.T.PATH) { W.ter[ti] = K.T.SOIL; W.obj[ti] = null; K._terDirty = true; }
+      if (W.ter[ti] === K.T.GRASS || W.ter[ti] === K.T.MEADOW || W.ter[ti] === K.T.PATH) { W.ter[ti] = K.T.SOIL; if (W.pathGround) delete W.pathGround[ti]; W.obj[ti] = null; K._terDirty = true; }
       break;
     }
     case 'fish': {
@@ -440,7 +462,7 @@ K.moveTick = function (W, a) {
   if (a.needs.health < 0.3) sp *= 0.7;
   var dx = nx - a.x, dy = ny - a.y, d = Math.sqrt(dx * dx + dy * dy);
   if (Math.abs(dx) > 0.01) a.dir = dx > 0 ? 1 : -1;
-  a.walk += sp * 6;
+  a.walk = ((a.walk || 0) + Math.min(sp, d) * 9) % (2 * Math.PI);
   if (d <= sp) {
     a.x = nx; a.y = ny; a.path.shift();
     K.wearStep(W, nx, ny);
@@ -463,7 +485,7 @@ K.finishGather = function (W, a, act) {
   }
   if (o) {
     if (src.r === 'f') o.f -= 1; else if (src.r === 'n') o.n -= 1;
-    if (src.fell) { W.obj[i] = { k: 'stump', n: 1, f: 0, v: o.k, age: 0 }; K.addInv(W, a, K.newItem(W, 'log')); K.fx(W, 'poof', st.x, st.y); }
+    if (src.fell) { W.obj[i] = { k: 'stump', n: 1, f: 0, v: o.k, age: 0 }; K.fx(W, 'poof', st.x, st.y); }
     else if (src.gone && o.n < 1) W.obj[i] = null;
     var o2 = W.obj[i];
     if (o2) a.bm[i] = { k: o2.k, n: Math.floor(o2.n), f: Math.floor(o2.f), t: W.t }; else delete a.bm[i];
@@ -482,6 +504,15 @@ K.finishCraft = function (W, a, act) {
   var near = K.stationsNear(W, a.x, a.y, 1.8);
   if (r.st && near.indexOf(r.st) < 0) return K.planFail(W, a, 'station');
   var ids = plan.map(function (it) { return it.id; });
+  var site;
+  if (r.out && r.out.s) {
+    if (['hut', 'cistern'].indexOf(r.out.s) >= 0 && K.structsOf(W, r.out.s).length) return K.planFail(W, a, 'site', true);
+    var x = Math.round(a.x), y = Math.round(a.y);
+    site = K.buildable(W, x, y, r.out.s) ? [x, y] :
+      K.freeTileNear(W, x, y, 3, function (nx, ny) { return !K.buildable(W, nx, ny, r.out.s); });
+    if (!site) return K.planFail(W, a, 'site', true);
+  }
+  var discovered = !a.recipes[r.id];
   plan.forEach(function (it) {
     a.inv.splice(a.inv.indexOf(it), 1);
     var lv = K.ITEMS[it.id].leaves;
@@ -498,10 +529,13 @@ K.finishCraft = function (W, a, act) {
   a.stats.crafted++;
   var out = null, label;
   if (r.out && r.out.s) {
-    var tx = Math.round(a.x), ty = Math.round(a.y);
-    if (K.structAt(W, tx, ty) || !K.walkable(W, tx, ty) || W.obj[K.idx(W, tx, ty)]) { var ft = K.freeTileNear(W, tx, ty, 3); if (ft) { tx = ft[0]; ty = ft[1]; } }
+    var tx = site[0], ty = site[1];
     var s = K.addStruct(W, r.out.s, tx, ty, a.idn);
     if (r.out.s === 'fire' && ids.indexOf('ember') >= 0) s.fuel = 0.5;
+    if (r.out.s === 'hut') {
+      var partner = K.findOther(W, a);
+      if (partner && K.sameLand(W, a.x, a.y, partner.x, partner.y)) partner.home = { x: tx, y: ty };
+    }
     if (!a.home || (r.out.s === 'hut') || (r.out.s === 'fire' && !W.structs.some(function (q) { return q.type === 'fire' && q !== s; }))) K.setHome(W, a, tx, ty);
     a.bmS[s.id] = { type: s.type, x: s.x, y: s.y, fuel: s.fuel || 0, t: W.t };
     label = K.STRUCTS[r.out.s].name;
@@ -521,7 +555,14 @@ K.finishCraft = function (W, a, act) {
     r.serves.forEach(function (d) { if (a.desires[d]) a.desires[d] *= 0.5; });
     if (it.d && it.d.art) {
       K.log(W, K.nameOf(W, a) + ' made ' + K.aOrAn(label) + '.', 'art', a.idn);
-      if (!it.d.for) { a.inv.splice(a.inv.indexOf(it), 1); var ds = K.addStruct(W, 'decor', Math.round(a.x), Math.round(a.y), a.idn); var ft2 = K.freeTileNear(W, a.x, a.y, 3); if (ft2) { ds.x = ft2[0]; ds.y = ft2[1]; } ds.item = it; }
+      if (it.d.for == null) {
+        var spot = K.freeTileNear(W, a.x, a.y, 3);
+        var held = a.inv.indexOf(it);
+        if (spot && held >= 0) {
+          a.inv.splice(held, 1);
+          K.addStruct(W, 'decor', spot[0], spot[1], a.idn).item = it;
+        }
+      }
     }
   }
   K.feel(a, 'pride', 0.25); K.feel(a, 'joy', 0.1);
@@ -530,6 +571,12 @@ K.finishCraft = function (W, a, act) {
     a.ideas.push({ ids: ['stone', 'stick', 'grass', 'fire_drill'], why: 'smoke', str: 1.6, t: W.t });
     K.want(a, 'warmth', 0.35);
     K.remember(W, a, 'smoke', 'When I spun the drill it smoked and grew hot. Dry grass might catch.', 0.5, 0.6, { subj: 'the smoking drill' });
+  }
+  if (discovered) {
+    a.stats.discovered = (a.stats.discovered || 0) + 1;
+    W.stats.discoveries++;
+    K.log(W, K.nameOf(W, a) + ' worked out ' + K.recipeName(r) + '!', 'discovery', a.idn);
+    K.remember(W, a, 'discover', 'I worked out ' + K.recipeName(r) + '.', 0.9, 0.85, { core: 1, about: r.id, subj: label });
   }
   // anyone watching learns
   var other = K.findOther(W, a);
@@ -648,7 +695,11 @@ K.consume = function (W, a, it) {
   if (it.sky) { K.feel(a, 'wonder', 0.2); a.sky.b = Math.min(1, a.sky.b + 0.05); }
 };
 K.finishDrink = function (W, a, st) {
-  if (K.isFresh(W, st.x, st.y)) {
+  if (st.sid) {
+    var tank = W.structs.find(function (s) { return s.id === st.sid && s.type === 'cistern'; });
+    if (tank && tank.water >= 1) { tank.water--; a.needs.water = 1; }
+    else K.planFail(W, a, 'dry', true);
+  } else if (K.isFresh(W, st.x, st.y)) {
     a.needs.water = 1;
     if (W.t % 3 === 0 && K.chance(0.2)) K.feel(a, 'joy', 0.05);
   } else if (K.isSea(W, st.x, st.y)) {
@@ -664,6 +715,7 @@ K.dishName = function (W, a, it) { a.dishes = (a.dishes || 0) + 1; W.dishes = W.
 
 K.giveItem = function (W, a, b, it) {
   a.inv.splice(a.inv.indexOf(it), 1);
+  it.given = true;
   var name = K.iname(it);
   if (b.down && (K.isFood(it.id) || K.hasTag(it.id, 'drink'))) { b.inv.push(it); K.consume(W, b, it); }
   else K.addInv(W, b, it);
@@ -792,12 +844,12 @@ K.huntTick = function (W, a) {
 // ---- the raft
 K.startSail = function (W, a, st) {
   var raft = W.structs.find(function (s) { return s.id === st.sid; });
-  if (!raft || !K.adjacent(a, raft.x, raft.y, 1.8) || !K.invFind(a, 'paddle')) return K.planFail(W, a, 'raft');
+  if (!raft || raft.type !== 'raft' || !K.adjacent(a, raft.x, raft.y, 1.8) || !K.invFind(a, 'paddle')) return K.planFail(W, a, 'raft');
   var toIslet = !K.onIslet(W, raft.x, raft.y);
   var dest = null, bd = 1e9;
   for (var i = 0; i < W.ter.length; i++) {
     var x = i % W.w, y = (i / W.w) | 0;
-    if (W.ter[i] !== K.T.SAND || K.onIslet(W, x, y) !== toIslet) continue;
+    if (W.ter[i] !== K.T.SAND || !K.walkable(W, x, y) || K.onIslet(W, x, y) !== toIslet) continue;
     if (!(K.isSea(W, x + 1, y) || K.isSea(W, x - 1, y) || K.isSea(W, x, y + 1) || K.isSea(W, x, y - 1))) continue;
     var d = K.dist(x, y, raft.x, raft.y); if (d < bd) { bd = d; dest = { x: x, y: y }; }
   }
