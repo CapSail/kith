@@ -251,7 +251,10 @@ R.drawPerson = function (c, a, wx, wy, tms) {
   R.p(c, -2, -4, 2, 4 - (step && bob ? 1 : 0), col('#4a3a32')); R.p(c, 1, -4, 2, 4 - (!step && bob ? 1 : 0), col('#4a3a32'));
   // body
   var cloak = a.worn && a.worn.some(function (w) { return w.id === 'cloak'; });
+  var fem = L.fem;
   R.p(c, -3, y0 + 6, 6, hgt - 9, col(L.shirt)); R.p(c, -3, y0 + 6, 1, hgt - 9, 'rgba(255,255,255,0.18)');
+  if (fem) { R.p(c, -4, -5, 8, 2, col(L.shirt)); R.p(c, -4, -5, 1, 2, 'rgba(255,255,255,0.18)'); R.p(c, -3, y0 + 8, 6, 1, 'rgba(0,0,0,0.12)'); }
+  else { R.p(c, -3, -5, 6, 1, col('#5a4a3a')); }
   if (cloak) { R.p(c, -4, y0 + 6, 2, hgt - 8, col('#8a5a33')); R.p(c, 2, y0 + 6, 2, hgt - 8, col('#8a5a33')); }
   // arms
   var work = a.act && (a.act.k === 'craft' || a.act.k === 'gather' || a.act.k === 'try' || a.act.k === 'till');
@@ -262,13 +265,15 @@ R.drawPerson = function (c, a, wx, wy, tms) {
   // hair
   var hc = col(L.hair);
   R.p(c, -3, y0 - 1, 6, 2, hc); R.p(c, -3, y0, 1, 3, hc);
-  if (L.style === 1) { R.p(c, -4, y0, 1, 7, hc); R.p(c, -3, y0 + 3, 1, 4, hc); }
+  if (L.style === 1) { R.p(c, -4, y0 - 1, 1, 9, hc); R.p(c, -3, y0 + 3, 1, 6, hc); R.p(c, 3, y0 - 1, 1, 5, hc); R.p(c, -2, y0 - 2, 4, 1, hc); }
+  if (fem) { R.p(c, 2, y0 - 2, 2, 2, col('#ff8fb0')); }
   if (L.style === 2) { R.p(c, -2, y0 - 3, 3, 2, hc); }
   if (L.style === 3) { R.p(c, -4, y0 - 1, 1, 4, hc); R.p(c, 3, y0 - 1, 1, 2, hc); R.p(c, 1, y0 - 2, 2, 1, hc); }
   // face
   if (a.asleep || a.down) { R.p(c, 0, y0 + 3, 2, 1, '#3a2a2a'); }
   else {
     R.p(c, 1, y0 + 2, 1, 1, '#2a1a1a');
+    if (fem) R.p(c, 2, y0 + 1, 1, 1, '#2a1a1a');
     var te = K.topEmotion(a), mood = K.mood(a);
     if (te === 'wonder' || te === 'fear') R.p(c, 1, y0 + 4, 1, 1, '#7a3a3a');
     else if (mood > 0.25 || te === 'joy' || te === 'love') { R.p(c, 0, y0 + 4, 2, 1, '#7a3a3a'); }
