@@ -315,7 +315,7 @@ K.makePlan = function (W, a, g) {
       var foods = K.foodInInv(a).filter(function (it) { return it.id !== 'dish'; });
       if (foods.length < 2) return null;
       var pair = K.shuffle(foods.slice()).slice(0, 2).map(function (it) { return it.id; });
-      if (pair[0] === pair[1] && foods.length > 2) pair[1] = foods.find(function (it) { return it.id !== pair[0]; }).id;
+      if (pair[0] === pair[1]) { var other = foods.find(function (it) { return it.id !== pair[0]; }); if (other) pair[1] = other.id; }
       steps = K.planRecipe(W, a, K.RID.dish, sim, 0, { ids: pair });
       if (steps) K.think(a, 'goal_cookdish', { x: K.iname(pair[0]), y: K.iname(pair[1]) });
       return steps;

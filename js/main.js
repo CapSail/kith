@@ -6,9 +6,13 @@ var LS_KEY = 'kith.save.v1';
 
 // ---------- saving
 M.saveLocal = function () {
-  if (!K.W) return;
+  if (!K.W || !M.started) return; // the island behind the title screen is never saved over a real one
   var s = K.serialize(K.W);
-  try { localStorage.setItem(LS_KEY, s); } catch (e) { }
+  try {
+    var old = localStorage.getItem(LS_KEY);
+    if (old && old.indexOf('"seed":' + (K.W.seed || 0) + ',') < 0 && old.length > 2000) localStorage.setItem(LS_KEY + '.prev', old); // a different island: keep the old one as a backup
+    localStorage.setItem(LS_KEY, s);
+  } catch (e) { }
   return s;
 };
 M.packStr = async function (s) {
@@ -57,6 +61,7 @@ M.start = function (W, away) {
   K.W = W;
   $('intro').hidden = true;
   R.cam.x = W.agents[0].x + 0.5; R.cam.y = W.agents[0].y; R.cam.z = Math.max(2.5, Math.min(4, window.innerWidth / 130));
+  M.started = true;
   R.follow = 0;
   R.terCanvas = null; R.cache = {};
   W.agents.forEach(function (a) { a.tempName = a.idn === 1 ? 'Eve' : 'Adam'; if (a.look.fem == null) { a.look.fem = a.idn === 1; if (a.look.fem) a.look.style = 1; else if (a.look.style === 1) a.look.style = 0; } });

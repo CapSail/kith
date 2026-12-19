@@ -288,6 +288,7 @@ K.nearLand = function (W, x, y, r) {
 // ---- ground items
 K.dropItem = function (W, x, y, it) {
   var i = K.idx(W, Math.round(x), Math.round(y));
+  it.gt = W.t;
   (W.gi[i] = W.gi[i] || []).push(it);
 };
 K.groundAt = function (W, x, y) { return W.gi[K.idx(W, x, y)] || []; };
@@ -438,6 +439,7 @@ K.worldTick = function (W) {
   if (t % 6 === 0) K.animalsTick(W);
   if (t % 120 === 0) K.growTick(W);
   if (t % 200 === 0) K.spoilTick(W);
+  if (t % 200 === 100) K.tidyTick(W);
   if (t % 300 === 0) K.snareTick(W);
   if (t % 60 === 0) {
     // old events expire
@@ -518,6 +520,30 @@ K.dropSeed = function (W, x, y, id, by, planted) {
   W.seedlings.push({ x: Math.round(x), y: Math.round(y), v: v, by: by, t: W.t, wait: planted ? K.DAY * 0.6 : K.DAY * K.rf(1, 2.5), planted: planted });
 };
 
+// The island tidies itself the way nature does: litter weathers away, cold fires crumble,
+// and old keepsakes slowly wear down, so the land never turns into a junk pile.
+K.CRAFTED = null;
+K.tidyTick = function (W) {
+  if (!K.CRAFTED) { K.CRAFTED = {}; K.RECIPES.forEach(function (r) { K.recipeOutIds(r).forEach(function (id) { K.CRAFTED[id] = 1; }); }); }
+  for (var k in W.gi) {
+    var arr = W.gi[k];
+    for (var j = arr.length - 1; j >= 0; j--) {
+      var it = arr[j], life = (K.CRAFTED[it.id] ? 6 : 1.5) * K.DAY;
+      if (it.sky && !it.seen) life = 3 * K.DAY;
+      if (W.t - (it.gt || it.b || 0) > life) arr.splice(j, 1);
+    }
+    if (arr.length > 4) arr.splice(0, arr.length - 4);
+    if (!arr.length) delete W.gi[k];
+  }
+  var fires = W.structs.filter(function (q) { return q.type === 'fire'; }), newest = fires[fires.length - 1];
+  fires.forEach(function (f) {
+    if (f.fuel > 0) { f.outT = 0; return; }
+    f.outT = f.outT || (W.t - (f.t || 0) > 2 * K.DAY ? f.t || 1 : W.t);
+    if (f !== newest && W.t - f.outT > K.DAY) W.structs.splice(W.structs.indexOf(f), 1);
+  });
+  var decor = W.structs.filter(function (q) { return q.type === 'decor'; });
+  decor.slice(0, Math.max(0, decor.length - 8)).forEach(function (d) { W.structs.splice(W.structs.indexOf(d), 1); });
+};
 K.spoilTick = function (W) {
   function rot(arr, owner) {
     for (var j = arr.length - 1; j >= 0; j--) {
