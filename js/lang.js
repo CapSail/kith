@@ -136,9 +136,8 @@ K.checkNames = function (W) {
     var other = W.agents[1 - a.idn];
     var ta = K.lexTop(a, a.id), tb = K.lexTop(other, a.id);
     if (ta && tb && ta[0] === tb[0] && ta[1] > 0.85 && tb[1] > 0.85) {
-      var old = K.nameOf(W, a);
       W.names[a.id] = K.cap(ta[0]);
-      K.log(W, 'The one we called ' + old + ' now has a name of their own: ' + W.names[a.id] + '.', 'name', a.idn);
+      K.log(W, K.nameOf(W, a) + ' has a name in their own language now: ' + W.names[a.id] + '. ' + K.nameOf(W, other) + ' calls ' + (a.look.fem ? 'her' : 'him') + ' that.', 'name', a.idn);
       K.remember(W, a, 'name', 'They call me ' + W.names[a.id] + ' now. It is my name.', 0.7, 0.9, { core: 1 });
       K.remember(W, other, 'name', 'I call them ' + W.names[a.id] + '. They answer to it.', 0.5, 0.8, { core: 1 });
       K.think(a, 'named', { n: W.names[a.id] });
@@ -146,4 +145,6 @@ K.checkNames = function (W) {
     }
   });
 };
-K.nameOf = function (W, a) { return (W.names && W.names[a.id]) || a.tempName; };
+// On screen they are always Adam and Eve; the name they give each other in their own words is K.ownName.
+K.nameOf = function (W, a) { return a.tempName; };
+K.ownName = function (W, a) { return W.names && W.names[a.id]; };

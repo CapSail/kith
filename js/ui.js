@@ -170,7 +170,8 @@ U.tab_bond = function (W, a) {
   h += U.bar('Affection', (a.om.aff + 1) / 2, '#ff8fb0', Math.round(a.om.aff * 100));
   h += U.bar('Trust', a.om.trust, '#8fd3ff');
   var me = K.lexTop(a, a.id), them = K.lexTop(a, o.id);
-  h += '<h3>Names</h3><p>' + (me ? 'Calls themself <b>' + K.esc(me[0]) + '</b>. ' : 'Has no word for themself yet. ') + (them ? 'Calls ' + K.esc(on) + ' <b>' + K.esc(them[0]) + '</b>.' : '') + '</p>';
+  var own = K.ownName(W, a), oOwn = K.ownName(W, o);
+  h += '<h3>Names</h3>' + (own || oOwn ? '<p>In their own language: ' + (own ? K.esc(K.nameOf(W, a)) + ' is <b>' + K.esc(own) + '</b>. ' : '') + (oOwn ? K.esc(on) + ' is <b>' + K.esc(oOwn) + '</b>.' : '') + '</p>' : '') + '<p>' + (me ? 'Calls ' + (a.look.fem ? 'herself' : 'himself') + ' <b>' + K.esc(me[0]) + '</b>. ' : 'Has no word for ' + (a.look.fem ? 'herself' : 'himself') + ' yet. ') + (them ? 'Calls ' + K.esc(on) + ' <b>' + K.esc(them[0]) + '</b>.' : '') + '</p>';
   h += '<h3>What they think ' + K.esc(on) + ' is like</h3><p class="muted">Seems ' + (a.om.estMood > 0.3 ? 'happy' : a.om.estMood < -0.3 ? 'unhappy' : 'alright') + (a.om.estHunger > 0.5 ? ', and hungry' : '') + '. Thinks ' + K.esc(on) + ' knows ' + Object.keys(a.om.knowsR).length + ' of the things they can make. Has been helped ' + a.om.helped + ' times.</p>';
   var gifts = a.eps.filter(function (e) { return e.k === 'gift' || e.k === 'helped' || e.k === 'learn'; }).slice(-5).reverse();
   if (gifts.length) h += '<h3>Moments together</h3>' + gifts.map(function (e) { return '<div class="mem">' + K.esc(e.txt) + '<small>Day ' + K.dayOf(e.t) + '</small></div>'; }).join('');

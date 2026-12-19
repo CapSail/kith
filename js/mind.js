@@ -22,7 +22,7 @@ K.newAgent = function (W, idn, x, y, other) {
   var a = {
     idn: idn, id: 'p' + idn, x: x, y: y, dir: 1, walk: 0,
     look: { skin: K.pick(K.SKINS), hair: hair.c, hairName: hair.n, style: idn === 1 ? 1 : K.pick([0, 2, 3]), fem: idn === 1, shirt: K.pick(K.SHIRTS.filter(function (s) { return !other || s !== other.look.shirt; })), h: K.rf(0.9, 1.08) },
-    tempName: K.cap(hair.n) + '-hair',
+    tempName: idn === 1 ? 'Eve' : 'Adam',
     traits: tr,
     hobby: K.pick(K.HOBBIES), fear: K.pick(K.FEARS),
     lstyle: K.langStyle(),

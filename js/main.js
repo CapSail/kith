@@ -59,7 +59,7 @@ M.start = function (W, away) {
   R.cam.x = W.agents[0].x + 0.5; R.cam.y = W.agents[0].y; R.cam.z = Math.max(2.5, Math.min(4, window.innerWidth / 130));
   R.follow = 0;
   R.terCanvas = null; R.cache = {};
-  W.agents.forEach(function (a) { if (a.look.fem == null) { a.look.fem = a.idn === 1; if (a.look.fem) a.look.style = 1; else if (a.look.style === 1) a.look.style = 0; } });
+  W.agents.forEach(function (a) { a.tempName = a.idn === 1 ? 'Eve' : 'Adam'; if (a.look.fem == null) { a.look.fem = a.idn === 1; if (a.look.fem) a.look.style = 1; else if (a.look.style === 1) a.look.style = 0; } });
   K.UI.init(W);
   M.setSpeed(M.speed || 1);
   if (away) M.awayReport(away);
