@@ -247,39 +247,65 @@ R.drawPerson = function (c, a, wx, wy, tms) {
   if (a.dir < 0) c.scale(-1, 1);
   var hgt = Math.round(L.h * 14);
   var y0 = -hgt + bob;
-  // legs
-  R.p(c, -2, -4, 2, 4 - (step && bob ? 1 : 0), col('#4a3a32')); R.p(c, 1, -4, 2, 4 - (!step && bob ? 1 : 0), col('#4a3a32'));
-  // body
-  var cloak = a.worn && a.worn.some(function (w) { return w.id === 'cloak'; });
-  var fem = L.fem;
-  R.p(c, -3, y0 + 6, 6, hgt - 9, col(L.shirt)); R.p(c, -3, y0 + 6, 1, hgt - 9, 'rgba(255,255,255,0.18)');
-  if (fem) { R.p(c, -4, -5, 8, 2, col(L.shirt)); R.p(c, -4, -5, 1, 2, 'rgba(255,255,255,0.18)'); R.p(c, -3, y0 + 8, 6, 1, 'rgba(0,0,0,0.12)'); }
-  else { R.p(c, -3, -5, 6, 1, col('#5a4a3a')); }
-  if (cloak) { R.p(c, -4, y0 + 6, 2, hgt - 8, col('#8a5a33')); R.p(c, 2, y0 + 6, 2, hgt - 8, col('#8a5a33')); }
-  // arms
+  var fem = L.fem, cloak = a.worn && a.worn.some(function (w) { return w.id === 'cloak'; });
   var work = a.act && (a.act.k === 'craft' || a.act.k === 'gather' || a.act.k === 'try' || a.act.k === 'till');
   var swing = work ? Math.round(Math.sin(tms / 90) * 1.5) : 0;
-  R.p(c, -4, y0 + 7, 1, 4, col(L.skin)); R.p(c, 3, y0 + 7 + swing, 1, 4, col(L.skin));
-  // head
-  R.p(c, -3, y0, 6, 6, col(L.skin));
-  // hair
-  var hc = col(L.hair);
-  R.p(c, -3, y0 - 1, 6, 2, hc); R.p(c, -3, y0, 1, 3, hc);
-  if (L.style === 1) { R.p(c, -4, y0 - 1, 1, 9, hc); R.p(c, -3, y0 + 3, 1, 6, hc); R.p(c, 3, y0 - 1, 1, 5, hc); R.p(c, -2, y0 - 2, 4, 1, hc); }
-  if (fem) { R.p(c, 2, y0 - 2, 2, 2, col('#ff8fb0')); }
-  if (L.style === 2) { R.p(c, -2, y0 - 3, 3, 2, hc); }
-  if (L.style === 3) { R.p(c, -4, y0 - 1, 1, 4, hc); R.p(c, 3, y0 - 1, 1, 2, hc); R.p(c, 1, y0 - 2, 2, 1, hc); }
+  var shade = function (h, k) { return '#' + R.hex(h).map(function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(v * k))).toString(16)).slice(-2); }).join(''); };
+  var skin = col(L.skin), skinD = col(shade(L.skin, 0.82)), hc = col(L.hair), hcD = col(shade(L.hair, 0.72)), hcL = col(shade(L.hair, 1.22));
+  var sh0 = L.shirt, d0 = R.hex(sh0), d1 = R.hex(L.skin);
+  if (Math.abs(d0[0] - d1[0]) + Math.abs(d0[1] - d1[1]) + Math.abs(d0[2] - d1[2]) < 90) sh0 = shade(sh0, 0.7); // a shirt the colour of skin read as no shirt
+  var shirt = col(sh0), shirtD = col(shade(sh0, 0.78)), shirtL = col(shade(sh0, 1.18));
+  var lift1 = step && bob ? 1 : 0, lift2 = !step && bob ? 1 : 0;
+  // the silhouette: every solid part, drawn once dark and offset (the outline), then for real
+  var shape = function (P, o) {
+    // legs and feet (her bare legs get no outline, so they read as legs, not shorts)
+    if (fem) { if (!o) { P(-2, -4, 1, 4 - lift1, skin); P(1, -4, 1, 4 - lift2, skin); P(-2, -1 - lift1, 2, 1, skinD); P(1, -1 - lift2, 2, 1, skinD); } }
+    else { P(-2, -4, 2, 4 - lift1, o || col('#4a3a32')); P(1, -4, 2, 4 - lift2, o || col('#4a3a32')); P(-2, -1 - lift1, 2, 1, o || col('#2e241f')); P(1, -1 - lift2, 2, 1, o || col('#2e241f')); }
+    // body
+    P(-3, y0 + 6, 6, hgt - 9, o || shirt);
+    if (fem) P(-4, -5, 8, 2, o || shirt);
+    if (cloak) { P(-4, y0 + 6, 2, hgt - 8, o || col('#8a5a33')); P(2, y0 + 6, 2, hgt - 8, o || col('#8a5a33')); }
+    // arms
+    P(-4, y0 + 7, 1, 4, o || skin); P(3, y0 + 7 + swing, 1, 4, o || skin);
+    // head and hair
+    P(-3, y0, 6, 6, o || skin);
+    P(-3, y0 - 1, 6, 2, o || hc); P(-3, y0, 1, 3, o || hc);
+    if (L.style === 1) { P(-4, y0 - 1, 1, 9, o || hc); P(-3, y0 + 3, 1, 6, o || hc); P(3, y0 - 1, 1, 5, o || hc); P(-2, y0 - 2, 4, 1, o || hc); }
+    if (L.style === 2) P(-2, y0 - 3, 3, 2, o || hc);
+    if (L.style === 3) { P(-4, y0 - 1, 1, 4, o || hc); P(3, y0 - 1, 1, 2, o || hc); P(1, y0 - 2, 2, 1, o || hc); }
+    if (fem) P(2, y0 - 2, 2, 2, o || col('#ff8fb0'));
+  };
+  var ol = a.down ? '#3a3a3a' : '#2e2622';
+  [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(function (d) { shape(function (x, y, w, h, cc) { R.p(c, x + d[0], y + d[1], w, h, cc); }, ol); });
+  shape(function (x, y, w, h, cc) { R.p(c, x, y, w, h, cc); });
+  // clothes: light from the front, shade below
+  R.p(c, -3, y0 + 6, 1, hgt - 9, shirtD); R.p(c, 2, y0 + 6, 1, hgt - 10, shirtL);
+  if (fem) {
+    R.p(c, -4, -5, 1, 2, shirtD); R.p(c, -3, -4, 7, 1, shirtD);
+    R.p(c, -3, y0 + 8, 6, 1, 'rgba(255,240,220,0.4)'); // a pale sash at the waist
+    R.p(c, -1, y0 + 6, 2, 1, skin); // neckline
+  } else {
+    R.p(c, -3, -5, 6, 1, col('#5a4a3a')); R.p(c, 0, -5, 1, 1, col('#c9a35a')); // belt and buckle
+    R.p(c, 0, y0 + 6, 1, 1, skin); // open collar
+  }
+  // hands
+  R.p(c, -4, y0 + 10, 1, 1, skinD); R.p(c, 3, y0 + 10 + swing, 1, 1, skinD);
+  // face shading and hair light
+  R.p(c, -1, y0 - 1, 3, 1, hcL); R.p(c, -3, y0 + 1, 1, 2, hcD);
+  if (L.style === 1) { R.p(c, -4, y0 + 4, 1, 4, hcD); R.p(c, -3, y0 + 7, 1, 2, hcD); }
+  if (fem) R.p(c, 3, y0 - 2, 1, 1, col('#ffc2d4'));
   // face
-  if (a.asleep || a.down) { R.p(c, 0, y0 + 3, 2, 1, '#3a2a2a'); }
+  if (a.asleep || a.down) { R.p(c, 0, y0 + 3, 2, 1, '#3a2a2a'); R.p(c, 2, y0 + 4, 1, 1, 'rgba(240,120,120,0.35)'); }
   else {
-    R.p(c, 1, y0 + 2, 1, 1, '#2a1a1a');
+    R.p(c, 1, y0 + 2, 1, 2, '#2a1a1a'); R.p(c, 1, y0 + 2, 1, 1, '#4a3a4a');
     if (fem) R.p(c, 2, y0 + 1, 1, 1, '#2a1a1a');
+    R.p(c, 2, y0 + 3, 1, 1, fem ? 'rgba(240,110,120,0.55)' : 'rgba(220,110,100,0.3)'); // cheeks
     var te = K.topEmotion(a), mood = K.mood(a);
     if (te === 'wonder' || te === 'fear') R.p(c, 1, y0 + 4, 1, 1, '#7a3a3a');
-    else if (mood > 0.25 || te === 'joy' || te === 'love') { R.p(c, 0, y0 + 4, 2, 1, '#7a3a3a'); }
+    else if (mood > 0.25 || te === 'joy' || te === 'love') { R.p(c, 0, y0 + 4, 2, 1, '#8a3a3a'); }
     else if (mood < -0.25 || te === 'sad') { R.p(c, 0, y0 + 5, 2, 1, '#5a3a3a'); }
     else R.p(c, 1, y0 + 4, 1, 1, '#7a4a4a');
-    if (te === 'love' || (a.em.love > 0.3)) R.p(c, 2, y0 + 3, 1, 1, '#f08080');
+    if (te === 'love' || (a.em.love > 0.3)) R.p(c, 2, y0 + 4, 1, 1, '#f08080');
   }
   // things worn on the head
   if (a.worn && a.worn.some(function (w) { return w.id === 'crown'; })) { R.p(c, -3, y0 - 2, 1, 1, '#e8607e'); R.p(c, -1, y0 - 2, 1, 1, '#ffd45c'); R.p(c, 1, y0 - 2, 1, 1, '#e8607e'); R.p(c, 3, y0 - 2, 1, 1, '#ffd45c'); }
