@@ -170,7 +170,7 @@ K.planDream = function (W, a) {
 
 // ---- building something great, together, over many days
 K.WORKS = {
-  ring: { d: 'a circle of tall stones', name: 'stone circle', need: { stone: 24 }, line: 'They stood back and looked. A ring of stones, and nobody had asked them to.' },
+  ring: { d: 'a circle of tall stones', name: 'stone circle', need: { stone: 18 }, line: 'They stood back and looked. A ring of stones, and nobody had asked them to.' },
   tower: { d: 'a tower that holds a fire up to the sky', name: 'light tower', need: { brick: 14, stone: 10, log: 4 }, line: 'The tower is finished. It can be seen from far out at sea.' },
   figure: { d: 'a great figure for everyone who comes after', name: 'great figure', need: { stone: 10, log: 4 }, line: 'It stands taller than either of them.' }
 };
@@ -387,7 +387,7 @@ K.lifeGoals = function (W, a, add, c) {
   if (a.amb && !a.amb.work && sun > 0) { if (a.amb.try || a.recipes[a.amb.rid] || a.amb.next && a.recipes[a.amb.next] || !a.amb.next && !a.amb.seek || a.amb.next === 'salt' && !a.known.items.pot_seawater || a.amb.seek && K.probes(W, a).some(function (p) { return p.s.i === a.amb.seek && K.canGet(a, p.s.tool); })) add('dream', 0.68 + tr.consc * 0.35 + (a.amb.try ? 0.15 : 0) + (a.goal && a.goal.g === 'dream' ? 0.25 : 0), 'dreams of ' + K.ambText(W, a)); }
   if (sun > 0.2) { var pr = K.probes(W, a).find(function (p) { return K.hasTool(a, p.s.tool); }); if (pr) add('probe', 0.55 + tr.open * 0.5 + tr.iq * 0.2, 'what will this tool do?'); }
   if (a.gifts && a.gifts.length && !a.onIslet) add('fetch', 1.5, 'something fell from the sky');
-  if (a.amb && a.amb.work && sun > 0 && K.isHome(W, a) && K.workOf(W)) add('work', 0.7 + tr.consc * 0.3 + (a.goal && a.goal.g === 'work' ? 0.25 : 0), 'building ' + K.ambText(W, a));
+  if (a.amb && a.amb.work && sun > 0 && K.isHome(W, a) && K.workOf(W)) add('work', 0.88 + tr.consc * 0.3 + (a.goal && a.goal.g === 'work' ? 0.25 : 0), 'building ' + K.ambText(W, a));
   var hunts = Math.max(a.desires.hunt || 0, a.amb && K.CATCH[a.amb.seek] === 'hunt' ? 0.75 : 0); if (!a.onIslet && hunts > 0.3 && K.bestTool(a, 'hunt') > 0 && a.beasts.rabbit && t - a.beasts.rabbit.t < K.DAY && sun > 0.3) add('hunt', hunts * 0.9, 'a rabbit was near');
   var fishes = Math.max(a.desires.fish || 0, a.amb && a.amb.seek === 'fish_raw' ? 0.75 : 0, n.food < 0.6 ? 0.45 : 0); if (fishes > 0.3 && K.bestTool(a, 'fish') > 0 && a.beasts.fish && sun > 0.3) add('fish', fishes * (0.6 + K.bestTool(a, 'fish') * 0.25), 'fish in the water');
   var tower = W.structs.find(function (q) { return q.type === 'work' && q.w === 'tower' && q.done; }); if (tower && !tower.lit && h > 18.5 && h < 22 && K.isHome(W, a) && wk !== 'storm') add('beacon', 1.25 + (W.answer ? 0.1 : 0.3), 'the tower should be lit');
@@ -407,7 +407,7 @@ K.lifeGoals = function (W, a, add, c) {
   else if (!a.onIslet && sun > 0.3 && K.dayOf(t) > 5 && a.beasts.rabbit && t - a.beasts.rabbit.t < 900 && (K.invFind(a, 'berry') || K.invFind(a, 'grain') || K.invFind(a, 'apple'))) L('feed', 0.45 + tr.agree * 0.9, 'a rabbit is watching');
 };
 K.lifePlan = function (W, a, g) {
-  if (g.g === 'odyssey' || g.g === 'homeward' || g.g === 'trek') return K.travelPlan(W, a, g);
+  if (g.g === 'odyssey' || g.g === 'reunite' || g.g === 'homeward' || g.g === 'trek') return K.travelPlan(W, a, g);
   var o = K.findOther(W, a), k = g.g.indexOf('l_') === 0 ? g.g.slice(2) : null, st, b, w;
   if (k && k !== 'mail' && k !== 'read') a.cool.leis = W.t + 260;
   switch (g.g) {

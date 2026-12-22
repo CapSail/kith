@@ -70,6 +70,10 @@ K.deserialize = function (str) {
   o.agents = o.agents.map(function (c) { c.seen = Array.isArray(c.seen) ? K.unrle(c.seen, N) : K.strToU8(c.seen, N); return c; });
   K.globalize(o);
   K.rs = o.rs || 1;
+  o.agents.forEach(function (c) {
+    if (c.known.kinds.copper_vein) c.known.src['copper_vein>copper_ore'] = 1;
+    ['tree_oak', 'tree_pine', 'tree_fruit', 'tree_palm'].forEach(function (k) { if (c.known.kinds[k]) c.known.src[k + '>log'] = 1; });
+  });
   K.W = o;
   o.structs.forEach(function (s) { delete s.sx; delete s.sy; });
   o.agents.forEach(function (a) {

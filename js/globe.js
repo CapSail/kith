@@ -185,9 +185,9 @@ K.genChunk = function (W, c) {
   });
 };
 K.BEASTS = { rabbit: 'rabbit', fish: 'fish', crab: 'crab', deer: 'deer', goat: 'mountain goat', penguin: 'penguin', parrot: 'bright bird', turtle: 'turtle', fox: 'fox' };
-K.beastOk = function (W, k, x, y) {
+K.beastOk = function (W, k, x, y, from) {
   if (!K.inb(W, x, y)) return false; var t = K.ter(W, x, y), T = K.T;
-  if (k === 'fish') return K.isWater(W, x, y) && K.nearLand(W, x, y, 3);
+  if (k === 'fish') return K.isWater(W, x, y) && K.nearLand(W, x, y, 3) && (!from || K.isFresh(W, Math.round(from.x), Math.round(from.y)) === K.isFresh(W, x, y));
   if (k === 'crab' || k === 'turtle') return t === T.SAND;
   if (k === 'penguin') return t === T.SNOW || t === T.SAND || t === T.SEA;
   if (k === 'goat') return t === T.ROCK || t === T.GRASS && K.walkable(W, x, y);
@@ -205,6 +205,7 @@ K.globalize = function (W) {
   var o = { ter: W.ter, zone: W.zone, wear: W.wear, obj: W.obj, gi: W.gi };
   W.w = K.GW; W.h = K.GH; W.patch = { x: ox, y: oy, w: ow, h: oh };
   W.ter = new Uint8Array(N); W.zone = new Uint8Array(N); W.wear = new Float32Array(N); W.obj = new Array(N).fill(null); W.gi = {}; W.chT = {}; W.chV = {};
+  var trod = []; for (k in W.pathGround || {}) if (o.ter[k] === K.T.PATH) { o.ter[k] = W.pathGround[k]; trod.push(m(k)); } delete W.pathGround;
   for (var i = 0; i < ow * oh; i++) { var j = m(i); W.ter[j] = o.ter[i]; W.zone[j] = o.zone[i]; W.wear[j] = o.wear[i] || 0; W.obj[j] = o.obj[i]; }
   for (k in o.gi) W.gi[m(k)] = o.gi[k];
   var mv = function (p) { if (p && typeof p.x === 'number') { p.x += ox; p.y += oy; } return p; };
@@ -218,7 +219,7 @@ K.globalize = function (W) {
     if (a.om.lastX >= 0) { a.om.lastX += ox; a.om.lastY += oy; } (a.gifts || []).forEach(mv); (a.lastAteAt || []).forEach(mv);
     if (a.act && a.act.sx != null) { a.act.sx += ox; a.act.sy += oy; } a.path = null;
   });
-  W.ter0p = K.u8ToStr(o.ter); K.finishGlobe(W); return W;
+  W.ter0p = K.u8ToStr(o.ter); K.finishGlobe(W); trod.forEach(function (i) { W.ter[i] = K.T.PATH; }); return W;
 };
 K.finishGlobe = function (W) {
   K.genGlobe(W); W.ter0 = new Uint8Array(W.ter); W.been = W.been || {}; W.been[W.homeLand] = W.been[W.homeLand] || { t: 0 }; W.lmSeen = W.lmSeen || {}; W.chV = {};
@@ -265,8 +266,16 @@ K.landing = function (W, L, fx, fy, home) { // a beach on that land, near water 
   }
   return best;
 };
+// on two different lands, further apart than home and its islet
+K.parted = function (W) {
+  var a = W.agents[0], b = W.agents[1]; if (!a || !b || W.agents.some(function (q) { return q.act && q.act.k === 'sail'; })) return false;
+  var p = K.landAt(W, a.x, a.y), q = K.landAt(W, b.x, b.y); if (!p || !q || p === q) return false;
+  var near = function (l) { return l === W.homeLand || l === W.isletLand; }; return !(near(p) && near(q));
+};
 K.travelGoals = function (W, a, add, c) {
-  var t = W.t, n = a.needs, o = c.other, id = K.landAt(W, a.x, a.y), hour = K.hourOf(t), tr = a.traits; if (a.onIslet || !id) return;
+  var t = W.t, n = a.needs, o = c.other, id = K.landAt(W, a.x, a.y), hour = K.hourOf(t), tr = a.traits;
+  if (o && K.parted(W) && n.water > 0.3 && n.food > 0.2 && W.structs.some(function (s) { return s.type === 'raft' && K.sameLand(W, s.x, s.y, a.x, a.y); }) && !(o.goal && o.goal.g === 'reunite' && o.idn < a.idn)) add('reunite', 5, K.nameOf(W, o) + ' is somewhere across the sea');
+  if (a.onIslet || !id) return;
   var fit = n.food > 0.45 && n.water > 0.5 && n.energy > 0.35 && a.sick < 0.15 && o && !o.down && !o.asleep && K.landAt(W, o.x, o.y) === id, day = hour > 5.5 && hour < 13.5, tw = a.desires.travel || 0;
   if (id === W.homeLand) { if (W.horizon && fit && day && tw > 0.5 && K.canVoyage(W, a)) add('odyssey', tw * (0.75 + tr.open * 0.6), 'there is more world out there'); return; }
   var days = (t - (a.landT || t)) / K.DAY, away = (t - (W.leftT || t)) / K.DAY, small = K.landSmall(W, id), raft = K.canVoyage(W, a);
@@ -282,6 +291,7 @@ K.travelGoals = function (W, a, add, c) {
 };
 K.travelPlan = function (W, a, g) {
   var o = K.findOther(W, a), id = K.landAt(W, a.x, a.y), L;
+  if (g.g === 'reunite') { K.think(a, 'goal_rescue', { x: K.nameOf(W, o) }); return K.planSail(W, a, true, K.landAt(W, o.x, o.y), true); }
   if (g.g === 'homeward') return K.planSail(W, a, false, W.homeLand);
   if (g.g === 'odyssey') { L = K.nextLand(W, a); if (!L) L = W.lands[K.pick(Object.keys(W.been).map(Number).filter(function (q) { return q !== id && q !== W.isletLand; }).concat([id === W.homeLand ? W.isletLand : W.homeLand]))]; if (!L) return null; K.want(a, 'travel', -0.1); return K.planSail(W, a, false, L.id); }
   if (g.g === 'trek') {
@@ -360,6 +370,12 @@ K.globeTick = function (W) {
   // nobody is ever left standing in the sea
   if (t % 40 === 0) W.agents.forEach(function (a) { if (a.act && (a.act.k === 'sail' || a.act.k === 'lact') || W.agents.some(function (b) { return b.act && b.act.k === 'sail' && b.act.crew && b.act.crew.indexOf(a.idn) >= 0; }) || K.walkable(W, Math.round(a.x), Math.round(a.y))) return; var q = K.bankOf(W, a.x, a.y); a.x = q.x; a.y = q.y; a.path = null; W.structs.forEach(function (s) { if (s.sx != null) { delete s.sx; delete s.sy; var rq = K.nearTile(W, a.x, a.y, 12, function (i, x, y) { return W.ter[i] === K.T.SAND && K.coastal(W, x, y); }) || q; s.x = rq.x; s.y = rq.y; W.agents.forEach(function (b) { b.bmS[s.id] = { type: 'raft', x: s.x, y: s.y, fuel: 0, t: t }; }); } }); });
   if (t % 400) return;
+  if (!K.parted(W)) W.partT = null;
+  else if (W.partT == null) W.partT = t;
+  else if (t - W.partT > K.DAY && !W.structs.some(function (s) { return s.type === 'raft' && W.agents.some(function (a) { return K.sameLand(W, s.x, s.y, a.x, a.y); }); })) { // no raft on either shore: the sea brings one in
+    var pa = W.agents[0], rf = W.structs.find(function (s) { return s.type === 'raft'; }) || K.addStruct(W, 'raft', 0, 0, 0), sh = K.landing(W, W.lands[K.landAt(W, pa.x, pa.y)], pa.x, pa.y);
+    if (sh) { rf.x = sh.x; rf.y = sh.y; pa.bmS[rf.id] = { type: 'raft', x: sh.x, y: sh.y, fuel: 0, t: t }; K.log(W, 'The tide has carried a raft up onto the sand.', 'hope'); }
+  }
   if (!W.horizon && W.isletReached && W.agents.some(function (a) { return a.known.isletVisited; }) && !W.agents.some(function (a) { return a.act && a.act.k === 'sail'; })) {
     W.horizon = t; K.log(W, 'From the far island they could see it: more land, low and blue, along the edge of the sea. And past that, more. The world does not end here.', 'wonder'); W.agents.forEach(function (a) { K.want(a, 'travel', 0.35); K.think(a, 'horizon'); K.remember(W, a, 'horizon', 'There is more land beyond the far island. The world goes on and on.', 0.8, 0.95, { core: 1, subj: 'the edge of the sea' }); });
   }
