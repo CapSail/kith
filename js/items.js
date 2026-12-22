@@ -383,7 +383,7 @@ K.recipeName = function (r) {
   var names = { knap: 'knapping flint', cook: 'cooking', campfire: 'making fire', campfire_ember: 'feeding an ember into a fire', fire_pot: 'firing pots',
     lean_to: 'building a lean-to', smelt: 'smelting copper', dish: 'inventing dishes', jerky_fish: 'drying fish', salt_jerky: 'salting meat', pot_raw: 'shaping pots' };
   if (names[r.id]) return names[r.id];
-  if (r.out && r.out.s) return 'building a ' + K.STRUCTS[r.out.s].name;
+  if (r.out && r.out.s) return 'building ' + (r.out.s === 'shrine' ? '' : 'a ') + K.STRUCTS[r.out.s].name;
   if (typeof r.out === 'string') return 'making ' + K.ITEMS[r.out].name.replace(/^pot of /, '');
   return r.id;
 };

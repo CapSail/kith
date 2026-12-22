@@ -312,7 +312,7 @@ U.m_guide = function () {
     { em: '🐝', name: 'Bees', ok: kinds('beehive'), note: A.some(function (a) { return a.known.items.honey; }) ? 'They found honey (and stings)' : 'A buzzing hive' },
     { em: '🐦', name: 'Birds', ok: kinds('nest'), note: 'Nests with eggs' },
     { em: '🦪', name: 'Oysters', ok: kinds('oysters'), note: 'On the far island' }
-  ]);
+  ].concat([['deer', '🦌', 'Deer', 'Graze the wide grass, quick to run'], ['goat', '🐐', 'Mountain goats', 'At home on the rocks'], ['fox', '🦊', 'Foxes', 'Slip away when anyone comes near'], ['penguin', '🐧', 'Penguins', 'In the white lands, not shy at all'], ['parrot', '🦜', 'Bright birds', 'Loud, in the jungle'], ['turtle', '🐢', 'Turtles', 'Slow, on warm sand']].map(function (b) { return { em: b[1], name: b[2], ok: kinds('a_' + b[0]), note: b[3] }; })));
   var foods = Object.keys(K.ITEMS).filter(function (id) { var it = K.ITEMS[id]; return it.food > 0 && !/^dish/.test(id); });
   h += sec('Foods tasted', foods.map(function (id) {
     var eaters = who(function (a) { var k = a.known.items[id]; return k && k.ate > 0; });
@@ -324,13 +324,26 @@ U.m_guide = function () {
   if (dishes.length) h += '<p class="muted">Dishes they invented: ' + K.esc(K.listText(dishes.slice(-8))) + '</p>';
   h += sec('Things built', Object.keys(K.STRUCTS).filter(function (k) { return k !== 'decor' && k !== 'work'; }).map(function (k) {
     var b = built[k];
-    var em = { fire: '🔥', kiln: '🏺', bed: '🛏', shelter: '⛺', hut: '🛖', rack: '🪵', quern: '🪨', snare: '🪤', cache: '🧺', raft: '🛶', bench: '🪑', chime: '🎐', shrine: '🗿', snowman: '⛄', sandcastle: '🏖️' }[k] || '•';
+    var em = { fire: '🔥', kiln: '🏺', bed: '🛏', shelter: '⛺', hut: '🛖', rack: '🪵', quern: '🪨', snare: '🪤', cache: '🧺', raft: '🛶', hammock: '🌿', cistern: '💧', bench: '🪑', chime: '🎐', shrine: '🗿', snowman: '⛄', sandcastle: '🏖️' }[k] || '•';
     return { em: em, name: K.cap(K.STRUCTS[k].name), ok: !!b, note: b ? 'First on day ' + K.dayOf(b.t) + (A[b.by] ? ', by ' + K.nameOf(W, A[b.by]) : '') : '' };
+  }));
+  h += sec('Great works', Object.keys(K.WORKS).map(function (k) {
+    var w = W.structs.filter(function (s) { return s.type === 'work' && s.w === k; }).sort(function (p, q) { return (q.done || 0) - (p.done || 0); })[0];
+    return { em: { ring: '🗿', tower: '🗼', figure: '🧍' }[k] || '🏛', name: K.cap(K.WORKS[k].name), ok: !!w, note: w ? w.done ? 'Finished on day ' + K.dayOf(w.done) : Math.round(K.workFrac(w) * 100) + '% built' : '' };
   }));
   var tools = Object.keys(K.ITEMS).filter(function (id) { return K.ITEMS[id].tool; });
   h += sec('Tools made', tools.map(function (id) {
     var has = A.some(function (a) { return a.known.items[id]; });
     return { name: K.ITEMS[id].name, ok: has, img: has ? R.iconURL(id) : null };
+  }), true);
+  var made = {}; K.RECIPES.forEach(function (r) { K.recipeOutIds(r).forEach(function (id) { var it = K.ITEMS[id]; if (it && !it.tool && !(it.food > 0) && !/^dish/.test(id)) made[id] = 1; }); });
+  h += sec('Made by hand', Object.keys(made).map(function (id) {
+    var has = A.some(function (a) { return a.known.items[id]; });
+    return { name: K.ITEMS[id].name, ok: has, img: has ? R.iconURL(id) : null };
+  }), true);
+  h += sec('Plants and stones', Object.keys(K.OBJ_NAMES).filter(function (k) { return !/^lm_|^(burning|stump|sapling|ruin|glowcap|beehive|nest|oysters)$/.test(k); }).map(function (k) {
+    var ok = kinds(k), sp = ok && R.objSprite({ k: k, f: 1, n: 1 }, 0, 1, 1);
+    return { name: K.cap({ bush_red: 'red berry bush', bush_blue: 'blue berry bush', bush_gold: 'gold berry bush' }[k] || K.OBJ_NAMES[k]), ok: ok, em: '🌿', img: sp ? sp.toDataURL() : null };
   }), true);
   var seenZ = {};
   A.forEach(function (a) { for (var i = 0; i < a.seen.length; i += 3) if (a.seen[i]) seenZ[W.zone[i]] = 1; });
@@ -344,6 +357,8 @@ U.m_guide = function () {
     { em: '🗣', name: 'A name', ok: Object.keys(W.names || {}).length > 0, note: 'They gave each other names' },
     { em: '❤️', name: 'A word for love', ok: !!W.saidLove, note: 'They said it' }
   ]);
+  var lm = {}; (W.lms || []).forEach(function (m) { if (!lm[m.k]) lm[m.k] = 0; if (W.lmSeen[m.y * W.w + m.x]) lm[m.k] = 1; });
+  h += sec('Far wonders', Object.keys(lm).map(function (k) { return { em: '✨', name: K.cap(K.LM[k][0]), ok: !!lm[k], note: 'Somewhere out in the world' }; }), true);
   U.overlay('Field guide', h);
 };
 U.m_sky = function () { K.Sky.open(); };
