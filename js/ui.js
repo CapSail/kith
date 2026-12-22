@@ -445,7 +445,7 @@ U.toast = function (text, kind, who) {
   var el = document.createElement('div');
   el.className = 'toast ' + (kind || '');
   el.textContent = text;
-  el.onclick = function () { if (who != null && who >= 0 && K.W.agents[who]) { R.follow = who; } el.remove(); };
+  el.onclick = function () { if (who != null && who >= 0 && K.W.agents[who]) { R.follow = who; K.Main.aim(who); } el.remove(); };
   $('toasts').appendChild(el);
   var maxT = (U.open != null && window.innerWidth < 900) ? 1 : 2;
   while ($('toasts').children.length > maxT) $('toasts').removeChild($('toasts').firstChild);
