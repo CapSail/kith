@@ -110,6 +110,22 @@ I('figurine', 'clay pair', 'decor', { icon: ['figurine', '#c98a5a', '#e8b888'], 
 I('marked_shell', 'marked shell', 'decor', { icon: ['mshell', '#f3e6d4', '#6a4a3a'], val: 14 });
 I('star_seed', 'strange seed', '', { icon: ['nut', '#6a5ad0'], val: 14 });
 I('starfruit', 'starfruit', 'food fruit seed', { icon: ['star', '#ffd86a', '#fff4c0'], food: .3, water: .1, joy: 1 });
+// --- from far lands
+I('cactus_fruit', 'cactus fruit', 'food fruit seed', { icon: ['apple', '#d8407a'], food: .14, water: .28, joy: .5 });
+I('banana', 'banana', 'food fruit cookable', { icon: ['banana', '#f2d23c'], food: .28, water: .04, joy: .6, cooks: 'banana_baked' });
+I('banana_baked', 'baked banana', 'food cooked sweet', { icon: ['banana', '#c98a2a'], food: .34, joy: .9 });
+I('melon', 'melon', 'food fruit seed', { icon: ['melon', '#5fa04a', '#e85a5a'], food: .22, water: .34, joy: .7 });
+I('snowberry', 'snowberries', 'food berry fruit seed', { icon: ['berry', '#dfeaff'], food: .16, water: .06, joy: .5 });
+I('cherry', 'cherries', 'food berry fruit seed', { icon: ['berry', '#a01030'], food: .18, water: .06, joy: .8 });
+I('grape', 'grapes', 'food berry fruit seed', { icon: ['berry', '#7a4ab8'], food: .2, water: .1, joy: .7 });
+I('bamboo', 'bamboo', 'wood long hollow fuel flexible', { icon: ['reed', '#8fc24a'], val: 3 });
+I('orchid', 'orchid', 'flower decor dye soft', { icon: ['flower', '#c86ae0', '#fff0a0'], val: 4 });
+I('crystal', 'clear crystal', 'glass shiny decor hard', { icon: ['crystal', '#bfeaff', '#ffffff'], val: 8 });
+I('bluestone', 'deep blue stone', 'decor dye shiny', { icon: ['stone', '#2f55c8', '#ffd86a'], val: 7 });
+I('firestone', 'spark stone', 'tool firestarter shiny', { icon: ['stone', '#c8a83a', '#fff0a0'], val: 8 });
+I('sail', 'leaf sail', 'soft', { icon: ['cloak', '#8fbf6a', '#c9a66b'], val: 9 });
+I('map', 'bark map', 'decor', { icon: ['map', '#c9a066', '#3a6a8a'], val: 12 });
+I('panpipes', 'bamboo pipes', 'music', { icon: ['pipes', '#8fc24a', '#c9a66b'], val: 8 });
 I('dish', 'dish', 'food cooked', { icon: ['dishb', '#c98a4a', '#5f9e4a'], food: .3, joy: .6, spoil: 2 });
 
 K.def = function (id) { return K.ITEMS[id]; };
@@ -171,6 +187,11 @@ K.SOURCES = {
   stump: [{ i: 'stick', r: 'n', tm: 14, obv: 1 }],
   burning: [{ i: 'ember', r: 'n', tm: 10, obv: 1 }],
   tree_star: [{ i: 'starfruit', r: 'f', tm: 20, obv: 1 }],
+  cactus: [{ i: 'cactus_fruit', r: 'f', tm: 26, obv: 1 }], banana: [{ i: 'banana', r: 'f', tm: 16, obv: 1 }, { i: 'leaf', r: 'n', tm: 10, obv: 1 }], melon: [{ i: 'melon', r: 'f', tm: 14, obv: 1 }], snowberry: [{ i: 'snowberry', r: 'f', tm: 12, obv: 1 }, { i: 'stick', r: 'n', tm: 16 }],
+  grapes: [{ i: 'grape', r: 'f', tm: 14, obv: 1 }, { i: 'vine', r: 'n', tm: 14, obv: 1 }], bamboo: [{ i: 'bamboo', r: 'n', tm: 30, tool: 'cut' }], orchid: [{ i: 'orchid', r: 'n', tm: 9, obv: 1 }], crystal: [{ i: 'crystal', r: 'n', tm: 50, tool: 'hammer' }], bluestone: [{ i: 'bluestone', r: 'n', tm: 50, tool: 'hammer' }],
+  firestone: [{ i: 'firestone', r: 'n', tm: 40, tool: 'hammer' }], salt_crust: [{ i: 'salt', r: 'n', tm: 20, obv: 1 }], old_bones: [{ i: 'bone', r: 'n', tm: 14, obv: 1 }],
+  tree_cherry: [{ i: 'cherry', r: 'f', tm: 12, obv: 1 }, { i: 'stick', r: 'n', tm: 18, obv: 1 }, { i: 'log', tm: 110, tool: 'chop', fell: 1 }], tree_thorn: [{ i: 'stick', r: 'n', tm: 18, obv: 1 }, { i: 'resin', r: 'f', tm: 30, tool: 'cut' }, { i: 'log', tm: 110, tool: 'chop', fell: 1 }],
+  tree_jungle: [{ i: 'leaf', r: 'n', tm: 12, obv: 1 }, { i: 'stick', r: 'n', tm: 18, obv: 1 }, { i: 'bark', r: 'n', tm: 26, tool: 'cut' }, { i: 'log', tm: 110, tool: 'chop', fell: 1 }],
   sapling: [],
   t_sand: [{ i: 'sand', tm: 8, obv: 1, inf: 1 }],
   t_clay: [{ i: 'clay', tm: 30, obv: 1, inf: 1, fast: 'dig' }]
@@ -180,14 +201,17 @@ K.OBJ_NAMES = {
   tallgrass: 'tall grass', reeds: 'reeds', grain: 'wild grain', flowers: 'flowers', herb_mint: 'mint', herb_yarrow: 'yarrow', mushroom: 'brown mushrooms', mushroom_spot: 'spotted mushrooms',
   vines: 'vines', stones: 'loose stones', rock_big: 'boulder', flint_node: 'flint nodules', copper_vein: 'green-veined rock', obsidian: 'black glassy rock', shells: 'shells',
   driftwood: 'driftwood', seaweed: 'seaweed', nest: 'bird nest', beehive: 'wild bees', oysters: 'oyster bed', glowcap: 'glowcaps', ruin: 'old standing stone', stump: 'stump',
+  cactus: 'cactus', banana: 'banana plant', melon: 'melon patch', snowberry: 'snowberry bush', grapes: 'grapevine', bamboo: 'bamboo', orchid: 'wild orchid', crystal: 'crystal rock', bluestone: 'deep blue rock', firestone: 'spark rock', salt_crust: 'salt crust', old_bones: 'heap of old bones', tree_cherry: 'cherry tree', tree_thorn: 'thorn tree', tree_jungle: 'giant tree',
   tree_star: 'star tree', burning: 'burning tree', sapling: 'sapling', t_sand: 'sand', t_clay: 'clay bank'
 };
 // blocking objects: can't stand on them
-K.BLOCKS = { rock_big: 1, copper_vein: 1, obsidian: 1, ruin: 1 };
+K.BLOCKS = { rock_big: 1, copper_vein: 1, obsidian: 1, ruin: 1, crystal: 1, bluestone: 1, firestone: 1, cactus: 1 };
 // objects that regrow 'n'/'f' per season: [nMax, fMax, nRate, fRates by season]
 K.REGROW = {
   tree_oak: [4, 3, .5, [0, .2, 1.2, 0]], tree_pine: [4, 2, .5, [.3, .4, .3, .1]], tree_fruit: [3, 5, .4, [.4, 1, 1.4, 0]], tree_palm: [3, 3, .4, [.5, .6, .5, .7]],
   bush_red: [2, 6, .3, [1, 1.6, 1.1, 0]], bush_blue: [2, 6, .3, [.9, 1.5, 1.2, 0]], bush_gold: [2, 6, .3, [1.1, 1.5, .9, 0]],
+  cactus: [0, 3, 0, [.4, .5, .4, .3]], banana: [3, 4, .5, [.7, .8, .7, .6]], melon: [0, 2, 0, [.3, .6, .4, .1]], snowberry: [2, 5, .3, [.8, .8, .8, .8]], grapes: [2, 4, .4, [.2, .8, 1.4, 0]], bamboo: [4, 0, .8, null], orchid: [2, 0, .3, null], crystal: [2, 0, .05, null], bluestone: [2, 0, .05, null], firestone: [2, 0, .05, null], salt_crust: [3, 0, .2, null], old_bones: [2, 0, .02, null],
+  tree_cherry: [3, 6, .4, [.3, 1.6, .5, 0]], tree_thorn: [3, 2, .4, [.3, .4, .3, .2]], tree_jungle: [4, 0, .5, null],
   tree_star: [0, 5, 0, [.7, 1, 1, .5]], tallgrass: [3, 0, .5, null], reeds: [3, 0, .5, null], grain: [2, 4, .4, [.4, .9, 1.3, 0]], flowers: [2, 0, .3, null],
   herb_mint: [2, 0, .25, null], herb_yarrow: [2, 0, .25, null], vines: [3, 0, .4, null], rock_big: [3, 0, .2, null], flint_node: [3, 0, .15, null],
   copper_vein: [4, 0, .1, null], obsidian: [3, 0, .15, null], seaweed: [2, 0, .4, null], nest: [2, 2, .2, [.9, .4, .1, 0]], beehive: [0, 2, 0, [.2, .6, .4, 0]],
@@ -242,6 +266,10 @@ K.RECIPES = [
   { id: 'raft', in: [{ t: 'log', n: 3 }, { t: 'rope', n: 2 }], out: { s: 'raft' }, tm: 220, serves: ['travel'], hint: 'logs bound side by side, floating', tier: 3 },
   { id: 'paddle', in: [{ t: 'log', n: 1 }], tool: ['chop'], out: 'paddle', tm: 100, serves: ['travel'], hint: 'a flat blade of wood pushing water away', tier: 3 },
   { id: 'rope', in: [{ t: 'cordage', n: 2 }], out: 'rope', tm: 50, serves: ['bind', 'travel'], hint: 'cords braided into one strong rope', tier: 2 },
+  { id: 'sail', in: [{ t: 'leaf', n: 4 }, { t: 'rope', n: 1 }, { t: 'long', n: 1 }], out: 'sail', tm: 160, serves: ['travel'], hint: 'a great leaf holding the wind by its edges', tier: 4 },
+  { id: 'map', in: [{ t: 'bark', n: 1 }, { t: 'dye', n: 1 }, { t: 'stick', n: 1 }], out: 'map', tm: 140, serves: ['travel', 'beauty'], hint: 'the whole world drawn small enough to hold', tier: 4 },
+  { id: 'panpipes', in: [{ t: 'bamboo', n: 3 }, { t: 'binding', n: 1 }], out: 'panpipes', tm: 80, serves: ['music'], hint: 'hollow stems, short to long, each with its own voice', tier: 3 },
+  { id: 'hammock', in: [{ t: 'rope', n: 2 }, { t: 'leaf', n: 3 }], out: { s: 'hammock' }, tm: 100, serves: ['sleep', 'rest'], hint: 'a bed that hangs in the air and rocks', tier: 3 },
   { id: 'flute', in: [{ t: 'reed', n: 1 }], tool: ['cut'], out: 'flute', tm: 50, serves: ['music'], hint: 'wind blowing across a hollow reed and singing', tier: 2 },
   { id: 'drum', in: [{ t: 'hide', n: 1 }, { t: 'bowl', n: 1 }], out: 'drum', tm: 80, serves: ['music'], hint: 'a skin stretched tight over a hollow', tier: 4 },
   { id: 'paint', in: [{ t: 'dye', n: 1 }, { t: 'shell', n: 1 }], out: 'paint', tm: 30, serves: ['beauty'], hint: 'crushed petals making colour in a shell', tier: 2 },
@@ -265,6 +293,7 @@ K.STRUCTS = {
   fire: { name: 'campfire', fuelMax: 1, warm: 16, light: 5, station: ['fire'] },
   kiln: { name: 'kiln', fuelMax: 1, warm: 8, light: 3, station: ['kiln', 'fire'] },
   bed: { name: 'grass bed', sleep: 1.4 },
+  hammock: { name: 'hammock', sleep: 1.5 },
   shelter: { name: 'lean-to', sleep: 1.2, warm: 5, roof: 1 },
   hut: { name: 'hut', sleep: 1.8, warm: 12, roof: 1 },
   rack: { name: 'drying rack', station: ['rack'] },

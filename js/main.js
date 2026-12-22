@@ -64,7 +64,7 @@ M.start = function (W, away) {
   M.started = true;
   M.claim();
   R.follow = 0;
-  R.terCanvas = null; R.cache = {};
+  R.chunks = {}; R.cache = {};
   W.agents.forEach(function (a) { a.tempName = a.idn === 1 ? 'Eve' : 'Adam'; if (a.look.fem == null) { a.look.fem = a.idn === 1; if (a.look.fem) a.look.style = 1; else if (a.look.style === 1) a.look.style = 0; } });
   K.UI.init(W);
   M.setSpeed(M.speed || 1);
@@ -148,9 +148,9 @@ M.frame = function (ts) {
     M.uiT = 0;
     $('day').textContent = 'Day ' + K.dayOf(W.t);
     var wx = W.weather.k === 'clear' ? '' : ' · ' + W.weather.k;
-    var narrow = window.innerWidth < 520;
-    $('tinfo').textContent = narrow ? K.fmtTime(W.t) + ' · ' + Math.round(W.temp) + '°' + wx : K.cap(K.SEASONS[K.seasonOf(W.t)]) + ' · ' + K.fmtTime(W.t) + wx + ' · ' + Math.round(W.temp) + '°';
-    $('day').textContent = narrow ? K.cap(K.SEASONS[K.seasonOf(W.t)]) + ' ' + K.dayOf(W.t) : 'Day ' + K.dayOf(W.t);
+    var narrow = window.innerWidth < 520, wy = W.agents[R.follow || 0].y, tmp = Math.round(K.tempAt(W, wy)), sea = K.cap(K.SEASONS[K.seasonAt(W, wy)]);
+    $('tinfo').textContent = narrow ? K.fmtTime(W.t) + ' · ' + tmp + '°' : sea + ' · ' + K.fmtTime(W.t) + wx + ' · ' + tmp + '°';
+    $('day').textContent = narrow ? { Spring: '🌸', Summer: '☀️', Autumn: '🍂', Winter: '❄️' }[sea] + ' Day ' + K.dayOf(W.t) : 'Day ' + K.dayOf(W.t);
     K.UI.renderCards();
     if (K.UI.open != null) K.UI.renderSheet();
   }
@@ -221,9 +221,10 @@ M.input = function () {
   document.querySelectorAll('#speed button').forEach(function (b) { b.onclick = function () { M.setSpeed(+b.dataset.s); }; });
   $('bannerX').onclick = function () { K.UI.mode = null; $('banner').hidden = true; };
   $('skyBtn').onclick = function () { $('skyBtn').classList.remove('glow'); K.Sky.open(); };
+  $('worldBtn').onclick = function () { K.Atlas.open(); };
   $('findBtn').onclick = function () {
     var W = K.W, best = 0, bd = 1e9;
-    W.agents.forEach(function (a) { var d = Math.hypot(a.x - R.cam.x, a.y - R.cam.y); if (d < bd) { bd = d; best = a.idn; } });
+    W.agents.forEach(function (a) { var d = Math.hypot(R.wx(a.x) - R.cam.x, a.y - R.cam.y); if (d < bd) { bd = d; best = a.idn; } });
     if (bd < 1.5) best = 1 - best;
     R.follow = best;
   };
@@ -372,6 +373,7 @@ K.Talk.ask = async function (W, a, text) {
     'The other person: ' + K.nameOf(W, o) + ', they are ' + U.bond(a.om.aff) + '.',
     'What they dream of making: ' + (K.ambText(W, a) || 'nothing yet') + '.' + (K.petOf(W, a) ? ' They have a tame rabbit called ' + K.petOf(W, a).nm + '.' : '') + ((a.om.grudge || 0) > 0.1 ? ' They have just quarrelled and are still sore.' : ''),
     'Day ' + K.dayOf(W.t) + ', ' + K.SEASONS[K.seasonOf(W.t)] + ', ' + K.fmtTime(W.t) + ', ' + W.weather.k + '.',
+    'Where: ' + K.landName(W, K.landAt(W, a.x, a.y)) + ' (' + (K.landAt(W, a.x, a.y) === W.homeLand ? 'the island where they woke' : 'far from the island where they woke') + ').',
     'Lasting memories:', core.join('\n') || '- none',
     'Recent:', recent.join('\n') || '- none',
     'Their words (made up, word = meaning):', words.join(', ') || 'none yet',

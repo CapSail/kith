@@ -383,7 +383,7 @@ K.finishAct = function (W, a, act) {
     }
     case 'till': {
       var ti = K.idx(W, act.st.x, act.st.y);
-      if (W.ter[ti] === K.T.GRASS || W.ter[ti] === K.T.MEADOW || W.ter[ti] === K.T.PATH) { W.ter[ti] = K.T.SOIL; W.obj[ti] = null; K._terDirty = true; }
+      if (W.ter[ti] === K.T.GRASS || W.ter[ti] === K.T.MEADOW || W.ter[ti] === K.T.PATH) { W.ter[ti] = K.T.SOIL; W.obj[ti] = null; K.terChanged(W, ti); }
       break;
     }
     case 'fish': {
@@ -750,7 +750,8 @@ K.exampleIds = function (a, r) {
   var ids = [];
   var specs = r.in.map(function (x) { return x.t; }).concat(r.tool);
   for (var i = 0; i < specs.length; i++) {
-    var opts = Object.keys(a.known.items).filter(function (id) { return (K.matches(id, specs[i]) || K.isTool(id, specs[i])) && ids.indexOf(id) < 0 && (r.id !== 'cook' || K.ITEMS[id].cooks); });
+    var pool = Object.keys(a.known.items); K.idsFor(specs[i]).forEach(function (id) { if (pool.indexOf(id) < 0 && K.canGet(a, id)) pool.push(id); }); // or never held, but they know where or how
+    var opts = pool.filter(function (id) { return (K.matches(id, specs[i]) || K.isTool(id, specs[i])) && ids.indexOf(id) < 0 && (r.id !== 'cook' || K.ITEMS[id].cooks); });
     if (!opts.length) return null;
     var easy = opts.filter(function (id) { return K.invFind(a, id) || K.canGet(a, id); });
     ids.push(K.pick(easy.length ? easy : opts));
@@ -823,31 +824,29 @@ K.huntTick = function (W, a) {
 
 // ---- the raft
 K.startSail = function (W, a, st) {
-  var raft = W.structs.find(function (s) { return s.id === st.sid; });
+  var raft = W.structs.find(function (s) { return s.id === st.sid; }), other0 = K.findOther(W, a);
   if (!raft || !K.adjacent(a, raft.x, raft.y, 1.8) || !K.invFind(a, 'paddle')) return K.planFail(W, a, 'raft');
-  var toIslet = !K.onIslet(W, raft.x, raft.y);
+  var toIslet = st.land == null && !K.onIslet(W, raft.x, raft.y), far = st.land != null;
   var mate = K.findOther(W, a);
-  if (!toIslet && mate && mate.onIslet && K.dist(mate.x, mate.y, raft.x, raft.y) >= 3.6) { // nobody is ever left behind
+  if (!toIslet && mate && K.sameLand(W, mate.x, mate.y, raft.x, raft.y) && K.dist(mate.x, mate.y, raft.x, raft.y) >= 3.6 && !(far && (mate.down || mate.asleep) && K.dist(mate.x, mate.y, raft.x, raft.y) < 14)) { // nobody is ever left behind
     a.waitT = (a.waitT || 0) + 1;
-    if (a.waitT > 6 || mate.down) { a.waitT = 0; a.cool['return'] = W.t + 500; a.plan = []; a.goal = null; return; }
+    if (a.waitT > 7 || mate.down) { a.waitT = 0; a.cool['return'] = W.t + 500; a.cool.odyssey = a.cool.homeward = W.t + 700; a.plan = []; a.goal = null; return; }
     if (!mate.asleep && !(mate.act && mate.act.k === 'sail')) { K.endAct(W, mate); mate.goal = { g: 'return', u: 2, why: K.nameOf(W, a) + ' is calling', t0: W.t }; mate.plan = [{ a: 'go', x: raft.x, y: raft.y, adj: true }, { a: 'wait', dur: 150 }]; }
     a.plan = [st]; a.act = { k: 'wait', t: 90 }; a.doing = 'waiting by the raft for ' + K.nameOf(W, mate); return;
   }
   a.waitT = 0;
-  var dest = null, bd = 1e9;
-  for (var i = 0; i < W.ter.length; i++) {
-    var x = i % W.w, y = (i / W.w) | 0;
-    if (W.ter[i] !== K.T.SAND || K.onIslet(W, x, y) !== toIslet) continue;
-    if (!(K.isSea(W, x + 1, y) || K.isSea(W, x - 1, y) || K.isSea(W, x, y + 1) || K.isSea(W, x, y - 1))) continue;
-    var d = K.dist(x, y, raft.x, raft.y); if (d < bd) { bd = d; dest = { x: x, y: y }; }
-  }
+  var L = W.lands[far ? st.land : toIslet ? W.isletLand : W.homeLand], hm = far && ((a.homes || {})[L && L.id]), dest = L && K.landing(W, L, raft.x, raft.y, hm);
+  var carry = far && mate && (mate.down || mate.asleep); // carried aboard
+  if (carry) { if (mate.asleep) K.wake(W, mate); if (mate.down) K.think(a, 'carry', { x: K.nameOf(W, mate) }); }
+  if (far && (!mate || !K.sameLand(W, mate.x, mate.y, raft.x, raft.y))) dest = null; // nobody goes that far alone
+  if (dest) { var bd = K.gdist(W, raft.x, raft.y, dest.x, dest.y), wind = far && K.invFind(a, 'sail') || far && other0 && K.invFind(other0, 'sail'); dest.dx = K.gdx(W, raft.x, dest.x); }
   if (!dest) return K.planFail(W, a, 'raft');
   var other = K.findOther(W, a), crew = [a];
-  if (other && !other.down && !other.asleep && K.dist(other.x, other.y, raft.x, raft.y) < 4 && (!toIslet || other.om.aff > 0.25 && !K.isUrgent(other.goal ? other.goal.g : ''))) {
+  if (other && (carry || !other.down && !other.asleep && K.dist(other.x, other.y, raft.x, raft.y) < 4) && (!toIslet || far || other.om.aff > 0.25 && !K.isUrgent(other.goal ? other.goal.g : ''))) {
     K.endAct(W, other); other.plan = []; other.goal = { g: 'voyage', u: 1, why: 'going with ' + K.nameOf(W, a), t0: W.t };
     other.act = { k: 'sail', passenger: true, t: 0 }; crew.push(other);
   }
-  a.act = { k: 'sail', from: { x: raft.x, y: raft.y }, to: dest, t: 0, dur: Math.round(bd * 14), raft: raft.id, crew: crew.map(function (c) { return c.idn; }), toIslet: toIslet };
+  a.act = { k: 'sail', from: { x: raft.x, y: raft.y }, to: dest, t: 0, dur: Math.round(far ? Math.min(1700, bd * (wind ? 7 : 12)) : bd * 14), sail: wind ? 1 : 0, long: far ? 1 : 0, raft: raft.id, pets: far ? W.animals.filter(function (an) { return an.tame != null && K.dist(an.x, an.y, raft.x, raft.y) < 16; }).map(function (an) { return an.id; }) : [], crew: crew.map(function (c) { return c.idn; }), toIslet: toIslet };
   a.doing = 'paddling across the sea';
   if (crew.length > 1) other.doing = 'riding the raft with ' + K.nameOf(W, a);
 };
@@ -857,8 +856,10 @@ K.sailTick = function (W, a) {
   act.t++;
   var f = Math.min(1, act.t / act.dur);
   var raft = W.structs.find(function (s) { return s.id === act.raft; });
-  var x = K.lerp(act.from.x, act.to.x, f), y = K.lerp(act.from.y, act.to.y, f);
-  act.crew.forEach(function (id, k) { var c = W.agents[id]; c.x = x + k * 0.4; c.y = y; c.dir = act.to.x > act.from.x ? 1 : -1; });
+  var x = act.from.x + (act.to.dx == null ? act.to.x - act.from.x : act.to.dx) * f, y = K.lerp(act.from.y, act.to.y, f) + (act.long ? Math.sin(f * 9) * Math.sin(f * 3.14) * 1.5 : 0); if (x < 0) x += W.w; else if (x >= W.w) x -= W.w;
+  act.crew.forEach(function (id, k) { var c = W.agents[id]; c.x = x + k * 0.4; c.y = y; c.dir = (act.to.dx == null ? act.to.x - act.from.x : act.to.dx) > 0 ? 1 : -1; });
+  if (act.long && act.t === 1 && !W.leftT) W.leftT = W.t;
+  K.atSea(W, a, act);
   if (raft) { raft.sx = x; raft.sy = y; }
   if (f >= 1) {
     if (raft) { raft.x = act.to.x; raft.y = act.to.y; delete raft.sx; delete raft.sy; }
@@ -876,7 +877,8 @@ K.sailTick = function (W, a) {
       }
       if (c.bmS[act.raft]) { c.bmS[act.raft].x = act.to.x; c.bmS[act.raft].y = act.to.y; }
     });
-    if (act.toIslet && !W.isletReached) { W.isletReached = 1; K.log(W, K.listText(act.crew.map(function (id) { return K.nameOf(W, W.agents[id]); })) + ' crossed the sea to the far island!', 'discovery'); if (K.onBig) K.onBig('voyage', a); }
+    if (act.long) K.arrive(W, act);
+    else if (act.toIslet && !W.isletReached) { W.isletReached = 1; W.been[W.isletLand] = { t: W.t }; K.log(W, K.listText(act.crew.map(function (id) { return K.nameOf(W, W.agents[id]); })) + ' crossed the sea to the far island!', 'discovery'); if (K.onBig) K.onBig('voyage', a); }
     else K.log(W, K.listText(act.crew.map(function (id) { return K.nameOf(W, W.agents[id]); })) + (act.toIslet ? ' sailed to the far island.' : ' sailed home.'), 'note');
   }
 };
@@ -1010,6 +1012,7 @@ K.speechAct = function (W, sp, ls, cv) {
   if (sp.amb && sp.amb.rid) { var gr = K.RID[sp.amb.rid], gc = gr.out && gr.out.s ? 's_' + gr.out.s : typeof gr.out === 'string' ? gr.out : null; if (gc) push(3, ['me', 'want', 'make', gc], '.', function (r) { if (r.ok[gc] || r.ok.make) gr.serves.forEach(function (d) { K.want(ls, d, 0.06); }); }); }
   if (sp.amb && sp.amb.work) push(3, ['together', 'make', 'stone', 'many'], '!');
   if (sp.known.isletVisited) push(1.2, ['island', 'there', 'look'], '.');
+  if ((W.landsN || 0) > 0) push(1.4, K.isHome(W, sp) ? ['island', 'there', 'good'] : ['home', 'there'], '.');
   if (W.answer) push(3, ['fire', 'there', 'wonder', 'you', 'look'], '!');
   if (cv.kind === 'story') { var tale = K.wpick(sp.eps.filter(function (e) { return e.subj; }), function (e) { return e.s + 0.1; }); push(9, tale && tale.v < 0 ? ['me', 'scared', 'night'] : K.pick([['look', 'me', 'wonder'], ['you', 'me', 'together', 'happy'], ['sky', 'many', 'wonder'], ['me', 'home', 'love']]), '.'); }
   if (cv.kind === 'comfort') push(10, ['you', 'sad', 'me', 'together'], '.', function () { K.feel(ls, 'love', 0.15); ls.em.sad *= 0.6; ls.em.lonely *= 0.4; });

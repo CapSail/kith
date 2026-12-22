@@ -31,11 +31,9 @@ K.step = function (W) {
 // ---- save / load (plain JSON; typed arrays as strings)
 K.u8ToStr = function (u) { var s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(48 + u[i]); return s; };
 K.strToU8 = function (s, n) { var u = new Uint8Array(n); for (var i = 0; i < n && i < s.length; i++) u[i] = s.charCodeAt(i) - 48; return u; };
-K.bankOf = function (W, x, y, islet) { // nearest dry ground on the same land
+K.bankOf = function (W, x, y) { // nearest dry ground
   x = Math.round(x); y = Math.round(y); if (K.walkable(W, x, y)) return { x: x, y: y };
-  var best = { x: W.spawn.x, y: W.spawn.y }, bd = 1e9;
-  for (var i = 0; i < W.ter.length; i++) { var q = i % W.w, r = (i / W.w) | 0; if (!K.walkable(W, q, r) || islet != null && K.onIslet(W, q, r) !== !!islet) continue; var d = K.dist(q, r, x, y); if (d < bd) { bd = d; best = { x: q, y: r }; } }
-  return best;
+  return K.nearTile(W, x, y, 60, function (i, q, r) { return K.walkable(W, q, r); }) || { x: W.spawn.x, y: W.spawn.y };
 };
 K.serialize = function (W) {
   var o = {};
@@ -43,13 +41,12 @@ K.serialize = function (W) {
     if (k === 'fx' || k === '_cd' || k === 'agents') continue;
     o[k] = W[k];
   }
-  o.ter = K.u8ToStr(W.ter); o.zone = K.u8ToStr(W.zone);
-  o.wear = Array.prototype.map.call(W.wear, function (v) { return Math.round(v); });
+  K.packWorld(W, o);
   o.rs = K.rs;
   o.agents = W.agents.map(function (a) {
     var c = {};
     for (var k in a) { if (k === 'seen' || k === '_fc' || k === '_fcT') continue; c[k] = a[k]; }
-    c.seen = K.u8ToStr(a.seen);
+    c.seen = K.rle(a.seen);
     if (a.act && a.act.sx != null) { c.x = a.act.sx; c.y = a.act.sy; } // out of the water
     c.act = null; c.path = null; c.plan = []; c.goal = null; c.step = null;
     if (a.asleep) { c.plan = [{ a: 'sleep', sid: a.sleepAt }]; c.asleep = false; }
@@ -58,7 +55,7 @@ K.serialize = function (W) {
   o.convo = null;
   W.agents.forEach(function (a) { // saved in the middle of a crossing: everyone is still on the beach they left from
     if (!a.act || a.act.k !== 'sail' || a.act.passenger) return; var f = a.act.from, rid = a.act.raft;
-    a.act.crew.forEach(function (id) { var q = K.bankOf(W, f.x, f.y, !a.act.toIslet); o.agents[id].x = q.x; o.agents[id].y = q.y; });
+    a.act.crew.forEach(function (id) { var q = K.bankOf(W, f.x, f.y); o.agents[id].x = q.x; o.agents[id].y = q.y; });
     o.structs = W.structs.map(function (s) { if (s.id !== rid) return s; var c = Object.assign({}, s); delete c.sx; delete c.sy; return c; });
   });
   o.savedAt = Date.now();
@@ -67,13 +64,13 @@ K.serialize = function (W) {
 K.deserialize = function (str) {
   var o = JSON.parse(str);
   var N = o.w * o.h;
-  o.ter = K.strToU8(o.ter, N); o.zone = K.strToU8(o.zone, N);
-  o.wear = new Float32Array(o.wear);
-  o.fx = [];
-  K.rs = o.rs || 1;
-  o.agents = o.agents.map(function (c) { c.seen = K.strToU8(c.seen, N); return c; });
-  K.W = o;
   if (o.seed != null) K.noiseSeed = o.seed % 9973;
+  if (o.patch) K.unpackWorld(o); else { o.ter = K.strToU8(o.ter, N); o.zone = K.strToU8(o.zone, N); o.wear = new Float32Array(o.wear); } // older islands, from before the world was round
+  o.fx = [];
+  o.agents = o.agents.map(function (c) { c.seen = Array.isArray(c.seen) ? K.unrle(c.seen, N) : K.strToU8(c.seen, N); return c; });
+  K.globalize(o);
+  K.rs = o.rs || 1;
+  K.W = o;
   o.structs.forEach(function (s) { delete s.sx; delete s.sy; });
   o.agents.forEach(function (a) {
     if (!K.walkable(o, Math.round(a.x), Math.round(a.y))) { var q = K.bankOf(o, a.x, a.y); a.x = q.x; a.y = q.y; }

@@ -50,10 +50,9 @@ K.hash2 = function (x, y) {
 };
 K.noise = function (x, y) {
   var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-  var s = function (t) { return t * t * (3 - 2 * t); };
   var a = K.hash2(xi, yi), b = K.hash2(xi + 1, yi), c = K.hash2(xi, yi + 1), d = K.hash2(xi + 1, yi + 1);
-  var u = s(xf), v = s(yf);
-  return K.lerp(K.lerp(a, b, u), K.lerp(c, d, u), v);
+  var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), p = a + (b - a) * u, q = c + (d - c) * u;
+  return p + (q - p) * v;
 };
 K.fbm = function (x, y) { return K.noise(x, y) * 0.55 + K.noise(x * 2.1, y * 2.1) * 0.3 + K.noise(x * 4.3, y * 4.3) * 0.15; };
 

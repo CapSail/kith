@@ -107,7 +107,7 @@ K.wearing = function (a, id) { return a.worn.some(function (it) { return it.id =
 K.bodyTick = function (W, a) {
   var n = a.needs, t = W.t;
   var down = a.down ? 0.08 : 1;
-  n.food -= (1 / 4300) * down * (K.seasonOf(t) === 3 ? 0.8 : 1); // winter: they move less and burn less
+  n.food -= (1 / 4300) * down * (K.seasonOf(t) === 3 ? (K.dayOf(t) < 25 ? 0.6 : 0.72) : 1); // winter: they move less and burn less
   n.water -= (1 / 3000) * (K.seasonOf(t) === 1 ? 1.25 : 1) * down;
   if (a.asleep) {
     var bed = a.sleepQ || 1;
@@ -142,7 +142,7 @@ K.bodyTick = function (W, a) {
   // pending sickness from something eaten
   if (a.pendingSick && t >= a.pendingSick.t) { K.getSick(W, a, a.pendingSick); a.pendingSick = null; }
   // collapse
-  if (!a.down && n.health <= 0.04) {
+  if (!a.down && n.health <= 0.04 && !(a.act && a.act.k === 'sail')) {
     a.down = true; a.asleep = false; a.plan = []; a.act = null; a.path = null; a.goal = { g: 'down', u: 9, why: 'collapsed' };
     a.doing = 'collapsed'; K.think(a, 'collapse');
     K.remember(W, a, 'down', 'Everything went dark. I fell and could not get up.', -0.9, 0.95, { core: 1, subj: 'the day I fell' });
@@ -166,7 +166,7 @@ K.bodyTick = function (W, a) {
   if (a.emote && t - a.emote.t > 60) a.emote = null;
 };
 K.effTemp = function (W, a) {
-  var T = W.temp, x = a.x, y = a.y;
+  var T = K.tempAt(W, a.y), x = a.x, y = a.y;
   W.structs.forEach(function (s) {
     var d = K.dist(s.x, s.y, x, y), def = K.STRUCTS[s.type];
     if (K.isLit(s) && d < 3.2) T += def.warm * (1 - d / 3.6) * Math.min(1, s.fuel * 3);
@@ -222,7 +222,7 @@ K.perceive = function (W, a) {
     if (!a.seen[i]) {
       a.seen[i] = 1;
       var tt = W.ter[i];
-      if (tt === K.T.SAND) a.known.src['t_sand>sand'] = 1;
+      if (tt === K.T.SAND || tt === K.T.DUNE) a.known.src['t_sand>sand'] = 1;
       if (tt === K.T.CLAY) { a.known.src['t_clay>clay'] = 1; K.firstSight(W, a, 't_clay', x, y); }
       if (tt === K.T.FRESH || tt === K.T.STREAM) a.known.fresh = 1;
     }
@@ -231,6 +231,7 @@ K.perceive = function (W, a) {
       var b = a.bm[i];
       if (!b) b = a.bm[i] = {};
       b.k = o.k; b.n = Math.floor(o.n); b.f = Math.floor(o.f); b.t = t;
+      if (o.k.charCodeAt(0) === 108 && !W.lmSeen[i] && dx * dx + dy * dy < 16) K.marvel(W, a, i);
       if (!a.known.kinds[o.k]) K.firstSight(W, a, o.k, x, y);
     } else if (a.bm[i]) delete a.bm[i];
     var g = W.gi[i];
@@ -272,6 +273,7 @@ K.perceive = function (W, a) {
     if (!o2.down) a.om.sawDown = false;
   }
   // the other island, across the water
+  if (K.landAt(W, a.x, a.y) === W.homeLand)
   if (!a.known.kinds.islet && !a.onIslet && K.dist(a.x, a.y, W.islet.x, W.islet.y) < 14) {
     a.known.kinds.islet = 1;
     K.think(a, 'islet_seen'); K.feel(a, 'wonder', 0.5);
@@ -284,7 +286,7 @@ K.perceive = function (W, a) {
 K.firstSight = function (W, a, k, x, y) {
   a.known.kinds[k] = 1;
   (K.SOURCES[k] || []).forEach(function (s) { if (s.obv) a.known.src[k + '>' + s.i] = 1; });
-  var name = k.indexOf('a_') === 0 ? { a_rabbit: 'rabbit', a_fish: 'fish', a_crab: 'crab' }[k] : K.OBJ_NAMES[k];
+  var name = k.indexOf('a_') === 0 ? K.BEASTS[k.slice(2)] : K.OBJ_NAMES[k];
   if (!name) return;
   a.needs.novelty = Math.min(1, a.needs.novelty + 0.06);
   a.needs.fun = Math.min(1, a.needs.fun + 0.03);
@@ -406,7 +408,7 @@ K.goals = function (W, a) {
   if (other && other.down && !a.down) add('comfort', 2.5 + tr.agree, oname + ' collapsed');
   // curiosity
   var frontier = K.frontierCount(W, a);
-  add('explore', (1 - n.novelty) * (0.35 + tr.open * 0.8) * Math.min(1, frontier / 30) + (frontier > 200 ? 0.3 : 0), frontier + ' unseen places');
+  add('explore', (1 - n.novelty) * (0.35 + tr.open * 0.8) * Math.min(1, frontier / 30) + (frontier > 200 ? K.isHome(W, a) ? 0.3 : 0.5 + tr.open * 0.3 : 0), frontier + ' unseen places');
   add('experiment', (1 - n.novelty) * (0.3 + tr.open * 0.6) * tr.iq + Math.min(1, K.unmetDesire(a)) * 0.4 + (t < K.DAY * 2 ? 0.15 : 0), 'curious');
   if (K.invFree(a) > 1) add('collect', (1 - n.novelty) * (0.25 + tr.open * 0.4) + 0.05, 'picking up interesting things');
   // known recipes that answer a want
@@ -416,8 +418,8 @@ K.goals = function (W, a) {
   var fire = K.knownFire(W, a);
   if (fire) {
     var fs = W.structs.find(function (s) { return s.id === fire.id; });
-    if (fs && fs.fuel > 0 && fs.fuel < 0.5 && (evening || W.temp < 10 || n.warmth < 0.6)) add('fuel', (0.6 - fs.fuel) * (1 + tr.consc) + (night ? 0.3 : 0), 'fire is low');
-    if (fs && fs.fuel <= 0 && K.canLight(a) && (evening || W.temp < 9 || n.warmth < 0.55)) add('relight', 0.9 + (1 - n.warmth), 'fire is out');
+    if (fs && fs.fuel > 0 && fs.fuel < 0.5 && (evening || K.tempAt(W, a.y) < 10 || n.warmth < 0.6)) add('fuel', (0.6 - fs.fuel) * (1 + tr.consc) + (night ? 0.3 : 0), 'fire is low');
+    if (fs && fs.fuel <= 0 && K.canLight(a) && (evening || K.tempAt(W, a.y) < 9 || n.warmth < 0.55)) add('relight', 0.9 + (1 - n.warmth), 'fire is out');
   }
   // food stores
   var s = K.seasonOf(t), stock = K.foodStock(W, a);
@@ -429,11 +431,13 @@ K.goals = function (W, a) {
   if (inst) add('music', (1 - n.fun) * (0.5 + tr.extra * 0.4) + (evening ? 0.35 : 0) + (a.hobby === 'singing' ? 0.2 : 0), 'feels like playing', inst.id);
   if (a.recipes.dish && K.foodInInv(a).length >= 2 && fire) add('cookdish', (1 - n.fun) * 0.5 + tr.open * 0.3 + (a.hobby === 'cooking' ? 0.3 : 0), 'wants to invent a dish');
   if (a.recipes.plant && K.seedsInInv(a).length && a.home) add('garden', 0.3 + tr.consc * 0.5, 'could plant seeds', null);
-  if (a.sky.b > 0.4 && K.structsOf(W, 'shrine').length && t - a.sky.lastOffer > K.DAY * 0.8) add('pray', a.sky.b * 0.7, 'thinking of the sky');
-  if (K.structsOf(W, 'snare').some(function (q) { return a.bmS[q.id] && a.bmS[q.id].caught; })) add('snare', 0.9, 'something in the snare');
-  if ((a.desires.travel || 0) > 0.5 && !a.onIslet && K.canVoyage(W, a) && !a.known.isletVisited) add('voyage', a.desires.travel * (0.6 + tr.open * 0.5), 'the far island');
+  if (a.sky.b > 0.4 && K.structsOf(W, 'shrine').some(function (q) { return K.here(W, a, q); }) && t - a.sky.lastOffer > K.DAY * 0.8) add('pray', a.sky.b * 0.7, 'thinking of the sky');
+  if (K.structsOf(W, 'snare').some(function (q) { return a.bmS[q.id] && a.bmS[q.id].caught && K.here(W, a, q); })) add('snare', 0.9, 'something in the snare');
+  K.travelGoals(W, a, add, { other: other });
+  if (!K.isHome(W, a)) { }
+  else if ((a.desires.travel || 0) > 0.5 && !a.onIslet && K.canVoyage(W, a) && !a.known.isletVisited) add('voyage', a.desires.travel * (0.6 + tr.open * 0.5), 'the far island');
   else if ((a.desires.travel || 0) > ((W.ruin || 0) < K.RUIN.length ? 0.45 : 0.8) && !a.onIslet && n.food > 0.55 && n.water > 0.6 && hour > 6 && hour < 14 && K.canVoyage(W, a)) add('voyage', a.desires.travel * ((W.ruin || 0) < K.RUIN.length ? 1.3 : 0.6), 'the far island again');
-  if (night && a.home && K.dist(a.x, a.y, a.home.x, a.home.y) > 6 && !a.onIslet) add('home', 0.7, 'night is coming');
+  if (night && a.home && K.dist(a.x, a.y, a.home.x, a.home.y) > 6 && K.dist(a.x, a.y, a.home.x, a.home.y) < 60 && K.sameLand(W, a.x, a.y, a.home.x, a.home.y) && !a.onIslet) add('home', 0.7, 'night is coming');
   K.lifeGoals(W, a, add, { other: other, night: night, fire: fire });
   add('rest', 0.15 + (1 - n.energy) * 0.4 + (evening ? 0.15 : 0), 'resting');
   add('wander', 0.12, 'nothing pressing');
@@ -467,37 +471,40 @@ K.foodInInv = function (a) {
 K.seedsInInv = function (a) { return a.inv.filter(function (it) { return !!K.seedKind(it.id) && !(it.id === K.W.poison && a.known.items[it.id] && a.known.items[it.id].tox > 0.5); }); };
 K.foodStock = function (W, a) {
   var n = K.foodInInv(a).length;
-  for (var sid in a.bmS) { var s = a.bmS[sid]; if (s.n) n += s.n.filter(function (id) { return K.isFood(id); }).length; }
+  for (var sid in a.bmS) { var s = a.bmS[sid]; if (s.n && K.here(W, a, s)) n += s.n.filter(function (id) { return K.isFood(id); }).length; }
   if (a.home) { var g = a.bmG[K.idx(W, a.home.x, a.home.y)]; if (g) n += g.filter(function (id) { return K.isFood(id); }).length; }
   return n;
 };
 K.frontierCount = function (W, a) {
   if (W.t - (a._fcT || -999) < 300) return a._fc;
   var c = 0;
-  for (var i = 0; i < a.seen.length; i++) if (!a.seen[i] && W.ter[i] > 1 && (a.onIslet ? W.zone[i] === 6 : W.zone[i] !== 6)) c++;
+  var ax = Math.round(a.x), ay = Math.round(a.y), home = K.isHome(W, a), id = K.landAt(W, ax, ay), r = home ? 44 : 24;
+  for (var y = Math.max(0, ay - r); y <= Math.min(W.h - 1, ay + r); y++) for (var x = Math.max(0, ax - r); x <= Math.min(W.w - 1, ax + r); x++) { var i = y * W.w + x; if (!a.seen[i] && W.ter[i] > 1 && W.land[i] === id) c++; }
   a._fcT = W.t; a._fc = c;
   return c;
 };
 K.knownFire = function (W, a) {
   var best = null, bd = 1e9;
   for (var sid in a.bmS) {
-    var s = a.bmS[sid]; if (s.type !== 'fire' || !K.sameLand(W, s.x, s.y, a.x, a.y)) continue;
+    var s = a.bmS[sid]; if (s.type !== 'fire' || !K.here(W, a, s)) continue;
     var d = K.dist(s.x, s.y, a.x, a.y); if (d < bd) { bd = d; best = { id: +sid, x: s.x, y: s.y, fuel: s.fuel }; }
   }
   return best;
 };
 K.canLight = function (a) { return !!(K.hasTool(a, 'firestarter') || K.invFind(a, 'ember') || K.invFind(a, 'torch')) && (a.recipes.campfire || a.recipes.campfire_ember); };
+// close enough to matter: on this land, within a walk
+K.here = function (W, a, s, r) { return K.dist(s.x, s.y, a.x, a.y) < (r || 46) && K.sameLand(W, s.x, s.y, a.x, a.y); };
 K.canVoyage = function (W, a) {
-  return W.structs.some(function (s) { return s.type === 'raft' && !K.onIslet(W, s.x, s.y) && a.bmS[s.id]; }) && (K.invFind(a, 'paddle') || (a.recipes.paddle && K.bestTool(a, 'chop') > 0));
+  return W.structs.some(function (s) { return s.type === 'raft' && !K.onIslet(W, s.x, s.y) && a.bmS[s.id] && K.sameLand(W, s.x, s.y, a.x, a.y); }) && (K.invFind(a, 'paddle') || (a.recipes.paddle && K.bestTool(a, 'chop') > 0));
 };
 K.ownsOutput = function (W, a, r) {
   if (r.out && r.out.s) {
     var type = r.out.s;
     if (type === 'fire') return W.structs.some(function (s) { return s.type === 'fire' && a.home && K.dist(s.x, s.y, a.home.x, a.home.y) < 6; });
-    var count = W.structs.filter(function (s) { return s.type === type; }).length;
+    var count = W.structs.filter(function (s) { return s.type === type && K.here(W, a, s, type === 'raft' ? 400 : 40); }).length, hutHere = W.structs.some(function (s) { return s.type === 'hut' && K.here(W, a, s, 40); });
     var limit = { bed: 2, shelter: 1, hut: 2, snare: 2, decor: 99, shrine: 1, rack: 1, quern: 1, kiln: 1, cache: 1, raft: 1, bench: 1, chime: 1 }[type] || 1;
-    if (type === 'hut' || type === 'bed') return count >= limit || (type === 'bed' && K.structsOf(W, 'hut').length > 0);
-    if (type === 'shelter') return count >= 1 || K.structsOf(W, 'hut').length > 0;
+    if (type === 'hut' || type === 'bed') return count >= limit || (type === 'bed' && hutHere);
+    if (type === 'shelter') return count >= 1 || hutHere;
     return count >= limit;
   }
   var outs = K.recipeOutIds(r);
@@ -509,6 +516,7 @@ K.bestMake = function (W, a) {
   for (var rid in a.recipes) {
     var r = K.RID[rid]; if (!r || r.art || rid === 'cook' || rid === 'dish' || rid === 'knap' && K.bestTool(a, 'cut') > 0) continue;
     if (rid === 'shrine' && a.sky.b < 0.4) continue;
+    if (!K.isHome(W, a) && /^(hut|kiln|quern|cache|bench|chime|shrine)$/.test(rid) && W.t - (a.landT || 0) < K.DAY * 5) continue; // a camp stays simple
     var want = 0, why = '';
     r.serves.forEach(function (d) { var v = a.desires[d] || 0; if (v > want) { want = v; why = d; } });
     if (rid === 'campfire' || rid === 'campfire_ember') { if (K.knownFire(W, a) && K.dist(K.knownFire(W, a).x, K.knownFire(W, a).y, a.home ? a.home.x : a.x, a.home ? a.home.y : a.y) < 6) continue; want = Math.max(want, 0.6 + (a.desires.warmth || 0)); why = 'warmth'; }
@@ -521,7 +529,7 @@ K.bestMake = function (W, a) {
     if (rid === 'leather' && K.invFind(a, 'hide')) { want = Math.max(want, 0.5); }
     if (rid === 'charcoal' && (a.recipes.smelt || a.recipes.glass) && K.invCount(a, 'charcoal') < 1) { want = Math.max(want, 0.4); why = 'charcoal'; }
     if (rid === 'smelt' && K.invFind(a, 'copper_ore')) { want = Math.max(want, 0.6); why = 'copper'; }
-    if (rid === 'paddle' && W.structs.some(function (s) { return s.type === 'raft'; }) && !K.invFind(a, 'paddle')) { want = Math.max(want, 0.5 + (a.desires.travel || 0)); why = 'a paddle for the raft'; }
+    if (rid === 'paddle' && W.structs.some(function (s) { return s.type === 'raft' && K.sameLand(W, s.x, s.y, a.x, a.y); }) && !K.invFind(a, 'paddle')) { want = Math.max(want, 0.5 + (a.desires.travel || 0)); why = 'a paddle for the raft'; }
     if (rid === 'flute' || rid === 'drum' || rid === 'bell') { if (a.inv.some(function (it) { return K.hasTag(it.id, 'music'); })) continue; want = Math.max(want, (1 - a.needs.fun) * 0.6); why = 'music'; }
     if (rid === 'mirror' || rid === 'lantern' || rid === 'chime' || rid === 'bench') want = Math.max(want, 0.35);
     if (want < 0.22) continue;

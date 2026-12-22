@@ -17,7 +17,7 @@ K.walkable = function (W, x, y) {
   var o = W.obj[i]; if (o && K.BLOCKS[o.k]) return false;
   return true;
 };
-K.isFresh = function (W, x, y) { var t = K.ter(W, x, y); return t === K.T.FRESH || t === K.T.STREAM; };
+K.isFresh = function (W, x, y) { var t = K.ter(W, x, y); return t === K.T.SNOW || t === K.T.FRESH || t === K.T.STREAM; };
 K.isSea = function (W, x, y) { var t = K.ter(W, x, y); return t === K.T.SEA || t === K.T.DEEP; };
 K.isWater = function (W, x, y) { var t = K.ter(W, x, y); return t === K.T.SEA || t === K.T.DEEP || t === K.T.FRESH || t === K.T.STREAM; };
 K.onIslet = function (W, x, y) { return K.inb(W, x, y) && W.zone[y * W.w + x] === 6; };
@@ -36,7 +36,9 @@ K.event = function (W, k, x, y, data) {
 };
 K.fx = function (W, k, x, y, extra) { if (!W.fx) W.fx = []; var f = { k: k, x: x, y: y, t: W.t, rt: Date.now() }; for (var q in extra) f[q] = extra[q]; W.fx.push(f); };
 
-K.newWorld = function (seed) {
+// a fresh island, already set into its world
+K.newWorld = function (seed) { return K.globalize(K.newPatch(seed)); };
+K.newPatch = function (seed) {
   seed = seed || (Date.now() % 1000000) + 7;
   K.rs = seed; K.noiseSeed = seed % 9973;
   var w = 44, h = 44, N = w * h;
@@ -355,22 +357,26 @@ K.findPath = function (W, sx, sy, gx, gy, adj, maxLen) {
   var w = W.w, N = w * W.h;
   if (sx === gx && sy === gy) return [];
   if (adj && Math.max(Math.abs(sx - gx), Math.abs(sy - gy)) <= 1) return [];
-  var g = K._pg || (K._pg = new Float32Array(N)), came = K._pc || (K._pc = new Int32Array(N)), closed = K._pcl || (K._pcl = new Uint8Array(N));
-  g.fill(1e9); came.fill(-1); closed.fill(0);
+  var g = K._pg && K._pg.length === N ? K._pg : (K._pg = new Float32Array(N)), came = K._pc && K._pc.length === N ? K._pc : (K._pc = new Int32Array(N)), closed = K._pcl && K._pcl.length === N ? K._pcl : (K._pcl = new Uint8Array(N));
+  // only the part of the world between here and there is looked at, so a big world costs no more than a small one
+  var ex = Math.max(18, Math.min(44, Math.abs(sx - gx) * 0.6 + Math.abs(sy - gy) * 0.6)) | 0, bx0 = Math.max(0, Math.min(sx, gx) - ex), bx1 = Math.min(w - 1, Math.max(sx, gx) + ex), by0 = Math.max(0, Math.min(sy, gy) - ex), by1 = Math.min(W.h - 1, Math.max(sy, gy) + ex);
+  if (K.inPatch(W, sx, sy) && K.inPatch(W, gx, gy)) { bx0 = W.patch.x; by0 = W.patch.y; bx1 = bx0 + W.patch.w - 1; by1 = by0 + W.patch.h - 1; }
+  if ((bx1 - bx0) * (by1 - by0) > 30000 || sx < bx0 || sx > bx1 || sy < by0 || sy > by1) return null;
+  for (var fy = by0; fy <= by1; fy++) { g.fill(1e9, fy * w + bx0, fy * w + bx1 + 1); came.fill(-1, fy * w + bx0, fy * w + bx1 + 1); closed.fill(0, fy * w + bx0, fy * w + bx1 + 1); }
   var heap = [], si = sy * w + sx;
   g[si] = 0; heap.push([K.dist(sx, sy, gx, gy), si]);
   var push = function (n) { heap.push(n); var c = heap.length - 1; while (c > 0) { var p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; var t = heap[p]; heap[p] = heap[c]; heap[c] = t; c = p; } };
   var pop = function () { var top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; var c = 0; for (;;) { var l = c * 2 + 1, r = l + 1, m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; var t = heap[m]; heap[m] = heap[c]; heap[c] = t; c = m; } } return top; };
   var goalWalk = K.walkable(W, gx, gy);
   var found = -1, nodes = 0;
-  while (heap.length && nodes < 4000) {
+  while (heap.length && nodes < 9000) {
     var cur = pop()[1]; if (closed[cur]) continue; closed[cur] = 1; nodes++;
     var cx = cur % w, cy = (cur / w) | 0;
     if ((cx === gx && cy === gy) || ((adj || !goalWalk) && Math.max(Math.abs(cx - gx), Math.abs(cy - gy)) <= 1)) { found = cur; break; }
     for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       var nx = cx + dx, ny = cy + dy;
-      if (!K.walkable(W, nx, ny)) continue;
+      if (nx < bx0 || nx > bx1 || ny < by0 || ny > by1 || !K.walkable(W, nx, ny)) continue;
       if (dx && dy && (!K.walkable(W, cx + dx, cy) || !K.walkable(W, cx, cy + dy))) continue;
       var ni = ny * w + nx; if (closed[ni]) continue;
       var sp = K.TSPEED[W.ter[ni]] || 0.5;
@@ -438,6 +444,7 @@ K.worldTick = function (W) {
       if (st.fuel <= 0) { st.fuel = 0; K.event(W, 'fireout', st.x, st.y, { sid: st.id }); }
     }
   }
+  K.globeTick(W);
   if (t % 6 === 0) K.animalsTick(W);
   if (t % 120 === 0) K.growTick(W);
   if (t % 200 === 0) K.spoilTick(W);
@@ -452,7 +459,8 @@ K.worldTick = function (W) {
 
 K.lightning = function (W) {
   var trees = [];
-  for (var i = 0; i < W.obj.length; i++) { var o = W.obj[i]; if (o && (o.k === 'tree_oak' || o.k === 'tree_pine') && W.zone[i] !== 6) trees.push(i); }
+  var who = K.pick(W.agents), hx = Math.round(who.x), hy = Math.round(who.y);
+  for (var y0 = hy - 20; y0 <= hy + 20; y0++) for (var x0 = hx - 20; x0 <= hx + 20; x0++) { if (!K.inb(W, x0, y0)) continue; var i = y0 * W.w + x0, o = W.obj[i]; if (o && (o.k === 'tree_oak' || o.k === 'tree_pine') && W.zone[i] !== 6) trees.push(i); }
   if (!trees.length) return;
   var ti = K.pick(trees), x = ti % W.w, y = (ti / W.w) | 0;
   var old = W.obj[ti].k;
@@ -463,8 +471,16 @@ K.lightning = function (W) {
 };
 
 K.growTick = function (W) {
-  var s = K.seasonOf(W.t), dt = 120 / K.DAY, winter = s === 3, wet = W.weather.k === 'rain' || W.weather.k === 'storm';
-  for (var i = 0; i < W.obj.length; i++) {
+  var wet = W.weather.k === 'rain' || W.weather.k === 'storm', CW = W.w / K.CH, i, s, dt, winter;
+  // each piece of the world grows when somebody is near; a place they come back to has grown the whole time they were away
+  for (var ck in W.chT) {
+    var ccx = ck % CW, ccy = (ck / CW) | 0, gap = W.t - W.chT[ck], mid = ccy * K.CH + 8;
+    if (gap < K.DAY * 2 && !W.agents.some(function (a) { return Math.abs(a.x - ccx * K.CH - 8) < 44 && Math.abs(a.y - mid) < 44; })) continue;
+    W.chT[ck] = W.t; dt = Math.min(8 * K.DAY, gap) / K.DAY; s = K.seasonAt(W, mid); winter = s === 3;
+  for (var gy = ccy * K.CH; gy < ccy * K.CH + K.CH; gy++) for (var gx = ccx * K.CH; gx < ccx * K.CH + K.CH; gx++) {
+    i = gy * W.w + gx;
+    if (W.wear[i] > 0) { W.wear[i] *= Math.pow(0.996, dt * 30); if (W.ter[i] === K.T.PATH && W.wear[i] < 6) { W.ter[i] = W.ter0[i] === K.T.PATH ? K.T.GRASS : W.ter0[i]; K.terChanged(W, i); } }
+    if (W.ter[i] === K.T.BURNT && K.chance(dt / 3)) { W.ter[i] = K.T.GRASS; K.terChanged(W, i); }
     var o = W.obj[i]; if (!o) continue;
     o.age = (o.age || 0) + dt;
     var r = K.REGROW[o.k];
@@ -475,8 +491,8 @@ K.growTick = function (W) {
       if (winter && r[3] && r[3][3] === 0 && o.f > 0) o.f = Math.max(0, o.f - dt * 2);
     }
     if (o.k === 'burning') {
-      o.life -= 120 * (wet ? 2.5 : 1);
-      if (o.life <= 0) { W.obj[i] = { k: 'stump', n: 1, f: 0, v: o.v, age: 0 }; W.ter[i] = W.ter[i] === K.T.FOREST ? K.T.BURNT : W.ter[i]; K._terDirty = true; }
+      o.life -= dt * K.DAY * (wet ? 2.5 : 1);
+      if (o.life <= 0) { W.obj[i] = { k: 'stump', n: 1, f: 0, v: o.v, age: 0 }; W.ter[i] = W.ter[i] === K.T.FOREST ? K.T.BURNT : W.ter[i]; K.terChanged(W, i); }
     } else if (o.k === 'stump' && o.age > 5) W.obj[i] = { k: 'sapling', n: 0, f: 0, v: o.v || 'tree_oak', age: 0 };
     else if (o.k === 'sapling' && o.age > (o.v && o.v.indexOf('bush') === 0 ? 2 : 3.5)) {
       var nk = o.v || 'tree_oak', nr = K.REGROW[nk];
@@ -485,18 +501,12 @@ K.growTick = function (W) {
     } else if ((o.k === 'mushroom' || o.k === 'mushroom_spot') && o.n < 1 && o.age > 0.5) W.obj[i] = null;
     else if ((o.k === 'stones' || o.k === 'shells' || o.k === 'driftwood') && o.n < 1 && (!K.REGROW[o.k] || o.age > 2)) W.obj[i] = null;
   }
-  // wear fades
-  for (i = 0; i < W.wear.length; i++) {
-    if (W.wear[i] > 0) {
-      W.wear[i] *= 0.996;
-      if (W.ter[i] === K.T.PATH && W.wear[i] < 6) { W.ter[i] = K.T.GRASS; K._terDirty = true; }
-    }
-    if (W.ter[i] === K.T.BURNT && K.chance(dt / 3)) { W.ter[i] = K.T.GRASS; K._terDirty = true; }
   }
+  winter = K.seasonOf(W.t) === 3;
   // new things sprout
   var tries = 6;
   while (tries-- > 0) {
-    var x = K.ri(1, W.w - 2), y = K.ri(1, W.h - 2), j = y * W.w + x, tt = W.ter[j];
+    var gs = K.anySpot(W, 22), x = gs.x, y = gs.y, j = y * W.w + x, tt = W.ter[j];
     if (W.obj[j] || K.structAt(W, x, y)) continue;
     if (tt === K.T.FOREST && wet && K.chance(0.5)) K.setObj(W, x, y, K.chance(0.7) ? 'mushroom' : 'mushroom_spot');
     else if (tt === K.T.GRASS && !winter && K.chance(0.2)) K.setObj(W, x, y, 'tallgrass');
@@ -542,7 +552,7 @@ K.tidyTick = function (W) {
   fires.forEach(function (f) {
     if (f.fuel > 0) { f.outT = 0; return; }
     f.outT = f.outT || (W.t - (f.t || 0) > 2 * K.DAY ? f.t || 1 : W.t);
-    if (f !== newest && W.t - f.outT > K.DAY) W.structs.splice(W.structs.indexOf(f), 1);
+    if ((f !== newest || W.agents.every(function (a) { return K.dist(a.x, a.y, f.x, f.y) > 50; })) && W.t - f.outT > K.DAY) W.structs.splice(W.structs.indexOf(f), 1);
   });
   var decor = W.structs.filter(function (q) { return q.type === 'decor'; });
   decor.slice(0, Math.max(0, decor.length - 8)).forEach(function (d) { W.structs.splice(W.structs.indexOf(d), 1); });
@@ -578,12 +588,12 @@ K.animalsTick = function (W) {
   var s = K.seasonOf(W.t);
   var counts = { rabbit: 0, fish: 0, crab: 0 };
   for (var i = 0; i < W.animals.length; i++) {
-    var an = W.animals[i]; if (an.tame == null) counts[an.k] = (counts[an.k] || 0) + 1;
-    var spd = an.k === 'rabbit' ? 0.12 : an.k === 'fish' ? 0.05 : 0.06;
+    var an = W.animals[i]; if (!W.agents.some(function (a) { return Math.abs(a.x - an.x) < 30 && Math.abs(a.y - an.y) < 30; })) continue; if (an.tame == null) counts[an.k] = (counts[an.k] || 0) + 1;
+    var spd = { rabbit: 0.12, fish: 0.05, deer: 0.13, fox: 0.11, goat: 0.09, parrot: 0.14, turtle: 0.02, penguin: 0.05 }[an.k] || 0.06;
     // flee people
     var scared = false;
-    if (an.k !== 'fish' && an.tame == null && !(an.calm > W.t)) W.agents.forEach(function (a) {
-      if (K.dist(a.x, a.y, an.x, an.y) < (an.k === 'rabbit' ? 3 : 1.6)) {
+    if (an.k !== 'fish' && an.k !== 'turtle' && an.k !== 'penguin' && an.tame == null && !(an.calm > W.t)) W.agents.forEach(function (a) {
+      if (K.dist(a.x, a.y, an.x, an.y) < (an.k === 'deer' || an.k === 'fox' ? 4 : an.k === 'rabbit' ? 3 : 1.6)) {
         scared = true;
         var dx = an.x - a.x, dy = an.y - a.y, l = Math.sqrt(dx * dx + dy * dy) || 1;
         an.tx = Math.round(an.x + dx / l * 3); an.ty = Math.round(an.y + dy / l * 3);
@@ -591,10 +601,7 @@ K.animalsTick = function (W) {
     });
     if (scared) spd *= 2.2; else if (an.tame != null && K.dist(an.x, an.y, an.tx, an.ty) > 1.5) spd *= 1.6;
     var ok = function (x, y) {
-      if (!K.inb(W, x, y)) return false;
-      if (an.k === 'fish') return K.isWater(W, x, y) && K.nearLand(W, x, y, 3);
-      if (an.k === 'crab') return K.ter(W, x, y) === K.T.SAND;
-      return K.walkable(W, x, y) && !K.onIslet(W, x, y);
+      return an.k === 'parrot' && K.inb(W, x, y) && !K.isSea(W, x, y) || K.beastOk(W, an.k, x, y);
     };
     if (!ok(an.tx, an.ty)) { an.tx = Math.round(an.x); an.ty = Math.round(an.y); }
     var dx2 = an.tx - an.x, dy2 = an.ty - an.y, d2 = Math.sqrt(dx2 * dx2 + dy2 * dy2);
@@ -619,7 +626,7 @@ K.animalsTick = function (W) {
 K.spawnAnimal = function (W, k) {
   var terr = k === 'rabbit' ? [K.T.GRASS, K.T.MEADOW] : k === 'fish' ? [K.T.SEA, K.T.FRESH] : [K.T.SAND];
   for (var tries = 0; tries < 200; tries++) {
-    var x = K.ri(1, W.w - 2), y = K.ri(1, W.h - 2), i = y * W.w + x;
+    var p = K.anySpot(W, 24), x = p.x, y = p.y, i = y * W.w + x;
     if (terr.indexOf(W.ter[i]) < 0) continue;
     if (k !== 'fish' && W.zone[i] === 6) continue;
     if (k === 'fish' && !K.nearLand(W, x, y, 3)) continue;
@@ -631,8 +638,8 @@ K.spawnAnimal = function (W, k) {
 K.wearStep = function (W, x, y) {
   var i = K.idx(W, x, y), t = W.ter[i];
   W.wear[i] += 1;
-  if (W.wear[i] > 45 && (t === K.T.GRASS || t === K.T.MEADOW || t === K.T.FOREST)) {
-    W.ter[i] = K.T.PATH; K._terDirty = true;
+  if (W.wear[i] > 45 && (t === K.T.GRASS || t === K.T.MEADOW || t === K.T.FOREST || t === K.T.JUNGLE || t === K.T.PLAIN)) {
+    W.ter[i] = K.T.PATH; K.terChanged(W, i);
     var o = W.obj[i]; if (o && (o.k === 'tallgrass' || o.k === 'flowers')) W.obj[i] = null;
   }
 };

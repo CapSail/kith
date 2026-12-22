@@ -5,7 +5,7 @@ var U = K.UI = { open: null, tab: 'mind', lastBody: '' };
 var $ = function (id) { return document.getElementById(id); };
 U.GOALS = {
   drink: 'Get a drink', eat: 'Find food', sleep: 'Sleep', warm: 'Get warm', heal: 'Get well', talk: 'Be with the other', share: 'Share food', teach: 'Teach something',
-  comfort: 'Comfort the other', watch: 'Watch and learn', gift: 'Give a gift', explore: 'Explore', experiment: 'Experiment', collect: 'Pick things up', make: 'Make something',
+  comfort: 'Comfort the other', odyssey: 'Sail somewhere new', homeward: 'Sail for home', trek: 'Walk on, further in', watch: 'Watch and learn', gift: 'Give a gift', explore: 'Explore', experiment: 'Experiment', collect: 'Pick things up', make: 'Make something',
   fuel: 'Feed the fire', relight: 'Relight the fire', stock: 'Store food', art: 'Make art', music: 'Play music', cookdish: 'Invent a dish', garden: 'Plant', pray: 'Speak to the sky',
   dream: 'Work on the dream', work: 'Build together', probe: 'Try the tool on something', fetch: 'See what fell', hunt: 'Hunt', fish: 'Go fishing', makeup: 'Make up', beacon: 'Light the tower', rescue: 'Fetch the other home',
   snare: 'Check the snare', voyage: 'Cross the sea', 'return': 'Go home across the sea', home: 'Go home', rest: 'Rest', wander: 'Wander', down: 'Collapsed'
@@ -78,9 +78,12 @@ U.renderSheet = function () {
   R.portrait(a, $('sheetPic'));
   $('tabs').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === U.tab); });
   var html = U['tab_' + U.tab](W, a);
-  if (html !== U.lastBody) { var st = $('tabBody').scrollTop; $('tabBody').innerHTML = html; $('tabBody').scrollTop = st; U.lastBody = html; }
+  if (html !== U.lastBody) { // what they are reading stays put, even when something new arrives above it
+    var tb = $('tabBody'), st = tb.scrollTop, h0 = tb.scrollHeight, fed = U.lastBody && st > 6 && (U.tab === 'thoughts' || U.tab === 'memory');
+    tb.innerHTML = html; tb.scrollTop = fed ? st + tb.scrollHeight - h0 : st; U.lastBody = html;
+  }
   if (U.tab === 'brain') K.Brain.attach();
-  var acts = [['follow', R.follow === a.idn ? 'Stop following' : 'Follow', R.follow === a.idn], ['whisper', 'Whisper', false], ['gift', 'Gift (' + W.gifts + ')', false]];
+  var acts = [['follow', R.follow === a.idn ? 'Following' : 'Follow', R.follow === a.idn], ['whisper', 'Whisper', false], ['gift', 'Gift (' + W.gifts + ')', false]];
   acts.splice(1, 0, ['talk', 'Speak', false]);
   var ah = acts.map(function (x) { return '<button data-a="' + x[0] + '"' + (x[2] ? ' class="hot"' : '') + '>' + x[1] + '</button>'; }).join('');
   if ($('acts').dataset.h !== ah) {
@@ -99,27 +102,28 @@ U.stepText = function (W, a, s) {
 U.tab_mind = function (W, a) {
   var h = '';
   var g = a.goal ? (U.GOALS[a.goal.g] || a.goal.g) : 'Deciding';
-  h += '<div class="now"><b>' + K.esc(g) + '</b>' + (a.goal && a.goal.why ? ' <span class="muted">· ' + K.esc(a.goal.why) + '</span>' : '');
+  h += '<div class="now plan"><b class="one">' + K.esc(g) + '</b><span class="muted one">' + K.esc(a.goal && a.goal.why ? K.cap(a.goal.why) : 'Thinking it over') + '</span>';
   var steps = [];
   if (a.act || a.step) steps.push(K.cap(a.doing));
-  (a.plan || []).slice(0, 5).forEach(function (s) { steps.push(U.stepText(W, a, s)); });
-  if (steps.length) h += '<ol class="steps">' + steps.map(function (s) { return '<li>' + K.esc(s) + '</li>'; }).join('') + '</ol>';
+  (a.plan || []).slice(0, 3).forEach(function (s) { steps.push(U.stepText(W, a, s)); });
+  while (steps.length < 4) steps.push('');
+  h += '<ol class="steps">' + steps.slice(0, 4).map(function (s) { return '<li' + (s ? '' : ' class="nil"') + '>' + K.esc(s) + '</li>'; }).join('') + '</ol>';
   h += '</div>';
   var last = a.thoughts[a.thoughts.length - 1];
-  if (last) h += '<p class="th" style="margin-top:10px">' + K.esc(last.text) + '<small>' + K.agoText(W.t - last.t) + '</small></p>';
+  h += '<p class="th last" style="margin-top:10px"><span>' + K.esc(last ? last.text : 'Quiet so far.') + '</span><small>' + (last ? K.agoText(W.t - last.t) : '') + '</small></p>';
   if (a.amb) {
     var wk = a.amb.work && K.workOf(W), fr = wk ? K.workFrac(wk) : a.amb.work ? 1 : 1 - (a.amb.left == null ? a.amb.n0 || 1 : a.amb.left) / (a.amb.n0 || 1);
     var nx = wk ? Object.keys(K.WORKS[wk.w].need).map(function (k) { return (wk.got[k] || 0) + ' of ' + K.WORKS[wk.w].need[k] + ' ' + K.iname(k) + 's'; }).join(', ') : a.amb.seek ? 'Something is missing. Still looking for it.' : a.amb.next ? 'There is something to work out first.' : a.recipes[a.amb.rid] ? 'Knows how now. Gathering what it takes.' : '';
-    h += '<h3>' + (a.amb.work ? 'Building together' : 'Dreaming of') + '</h3><div class="now amb"><b>' + K.esc(K.cap(K.ambText(W, a))) + '</b><span class="ab"><i style="width:' + Math.round(4 + K.clamp(fr, 0, 1) * 96) + '%"></i></span><span class="muted">' + K.esc(nx) + '</span></div>';
+    h += '<h3>' + (a.amb.work ? 'Building together' : 'Dreaming of') + '</h3><div class="now amb"><b class="one">' + K.esc(K.cap(K.ambText(W, a))) + '</b><span class="ab"><i style="width:' + Math.round(4 + K.clamp(fr, 0, 1) * 96) + '%"></i></span><span class="muted one">' + (K.esc(nx) || '&nbsp;') + '</span></div>';
   }
   h += '<h3>Weighing up</h3>';
   var mx = Math.max.apply(null, a.delib.map(function (d) { return d.u; }).concat([1]));
-  h += a.delib.slice(0, 6).map(function (d) { return U.bar(K.esc(U.GOALS[d.g] || d.g), d.u / mx, d.g === (a.goal && a.goal.g) ? '#ffd25c' : '#4f8f8f', d.u.toFixed(1)); }).join('');
+  var dl = a.delib.slice(0, 6); h += dl.map(function (d) { return U.bar(K.esc(U.GOALS[d.g] || d.g), d.u / mx, d.g === (a.goal && a.goal.g) ? '#ffd25c' : '#4f8f8f', d.u.toFixed(1)); }).join('') + '<div class="row nil"><span>-</span></div>'.repeat(6 - dl.length);
   h += '<h3>Body and heart</h3>';
   h += U.NEEDS.map(function (n) { return U.bar(n[1], a.needs[n[0]], n[2]); }).join('');
   if (a.sick > 0.05) h += U.bar('Sickness', a.sick, '#8ac04a');
   var emos = K.EMOS.filter(function (e) { return a.em[e] > 0.12; }).sort(function (p, q) { return a.em[q] - a.em[p]; });
-  if (emos.length) h += '<p class="muted">Feeling ' + K.esc(K.listText(emos.slice(0, 3).map(function (e) { return U.EMO[e]; }))) + '.</p>';
+  h += '<p class="muted one">Feeling ' + K.esc(emos.length ? K.listText(emos.slice(0, 3).map(function (e) { return U.EMO[e]; })) : 'calm') + '.</p>';
   var wants = Object.keys(a.desires).filter(function (d) { return a.desires[d] > 0.2; }).sort(function (p, q) { return a.desires[q] - a.desires[p]; });
   if (wants.length) { h += '<h3>Wishes</h3><div class="chips">' + wants.slice(0, 6).map(function (d) { return '<span class="chip" style="padding-left:10px">to ' + K.esc(K.desireText(d)) + '</span>'; }).join('') + '</div>'; }
   if (a.ideas.length) { h += '<h3>Hunches to try</h3><div class="chips">' + a.ideas.slice(-4).map(function (i) { return '<span class="chip" style="padding-left:10px">' + K.esc(K.listText(i.ids.map(K.iname))) + ' <span class="muted">(' + K.esc(i.why) + ')</span></span>'; }).join('') + '</div>'; }
@@ -272,6 +276,7 @@ U.talkBox = function (a) {
 U.menu = function () {
   U.overlay('Kith', '<div class="menuList">' +
     '<button data-m="sky">✦ The sky\'s powers<small>Gifts, whispers, rain, rainbows, falling stars</small></button>' +
+    '<button data-m="world">🌍 The world<small>Turn the globe. See where they have been</small></button>' +
     '<button data-m="photo">📷 Take a picture<small>Save this moment</small></button>' +
     '<button data-m="guide">📖 Field guide<small>Creatures, food, things built, places. Fills in as they find them</small></button>' +
     '<button data-m="story">The story so far<small>Everything that has happened on the island</small></button>' +
@@ -325,7 +330,7 @@ U.m_guide = function () {
   }), true);
   var seenZ = {};
   A.forEach(function (a) { for (var i = 0; i < a.seen.length; i += 3) if (a.seen[i]) seenZ[W.zone[i]] = 1; });
-  var zem = { beach: '🏖', woods: '🌲', rocks: '⛰', pond: '💧', meadow: '🌼', heath: '🌾', islet: '🏝', stream: '🏞' };
+  var zem = { beach: '🏖', woods: '🌲', rocks: '⛰', pond: '💧', meadow: '🌼', heath: '🌾', islet: '🏝', stream: '🏞', snow: '❄️', desert: '🏜', jungle: '🌴', plains: '🦌', mountains: '🏔', ashlands: '🌋' };
   h += sec('Places', K.ZONES.map(function (z, i) { return { em: zem[z], name: K.cap(z === 'islet' ? 'the far island' : 'the ' + z), ok: !!seenZ[i] || (z === 'islet' && W.isletReached) }; }));
   h += sec('Wonders', [
     { em: '🍄', name: 'Glowing mushrooms', ok: kinds('glowcap'), note: 'They light the dark' },
@@ -374,7 +379,7 @@ U.m_island = function () {
   var W = K.W;
   var shared = K.sharedWords(W).length;
   var counts = {}; W.structs.forEach(function (s) { if (s.type !== 'work') counts[s.type] = (counts[s.type] || 0) + 1; });
-  var h = '<div class="now">Day ' + K.dayOf(W.t) + ', year ' + K.yearOf(W.t) + '. ' + K.cap(K.SEASONS[K.seasonOf(W.t)]) + ', ' + W.weather.k + ', ' + Math.round(W.temp) + '°.</div>';
+  var h = '<div class="now">Day ' + K.dayOf(W.t) + ', year ' + K.yearOf(W.t) + '. ' + K.cap(K.SEASONS[K.seasonOf(W.t)]) + ', ' + W.weather.k + ', ' + Math.round(K.tempAt(W, W.agents[0].y)) + '°.</div>';
   h += '<h3>Their language</h3><p>' + shared + ' shared words.</p>';
   h += '<h3>Things built</h3><p>' + (Object.keys(counts).map(function (k) { return counts[k] + ' ' + K.STRUCTS[k].name + (counts[k] > 1 ? 's' : ''); }).join(', ') || 'Nothing yet.') + '</p>';
   var works = W.structs.filter(function (s) { return s.type === 'work'; });
@@ -386,10 +391,10 @@ U.m_island = function () {
 };
 U.m_how = function () {
   U.overlay('How to play', '<p>This is not a game you win. Two people live here, and they think for themselves. Each one has needs, moods, memories, dreams, plans and a personality. They learn by trying things, by watching each other, and by talking. They start with no words, so they make up words and slowly come to share them.</p>' +
-    '<h3>Watching</h3><p>Drag to move around. Pinch or double-tap to zoom. Tap a person, or one of the cards at the bottom, to open their mind. Press and hold a person to give them a pat. Tap anything else to see what it is. ⌖ finds them again. Tap a message at the top to go to whoever it is about.</p>' +
-    '<h3>Their minds</h3><p><b>Mind</b> shows what they want right now and the plan they have made, and what else they were weighing up. <b>Thoughts</b> is their inner voice. <b>Memory</b> is what they will keep. <b>Knows</b> is everything they can make. <b>Words</b> is their language. <b>Bond</b> is how they feel about each other. <b>Brain</b> is a picture of the whole mind at work.</p><p>Each of them usually has a dream: one far-off thing they work toward for days. You can see it under <b>Mind</b>. Whispering the right things to them can help.</p>' +
+    '<h3>Watching</h3><p>Drag to move around. Pinch or double-tap to zoom. Tap a person, or one of the cards at the bottom, to open their mind. Press and hold a person to give them a pat. Tap anything else to see what it is. ⌖ finds them again. Tap a message at the top to go to whoever it is about.</p><p><b>If you are not sure what to do:</b> set it to 10×, open someone\'s <b>Mind</b>, and see what they are dreaming of. Then give them a gift that might help.</p>' +
+    '<h3>The world</h3><p>The island is one small place on a whole round world. Tap 🌍 to see it from far away: drag to turn it, and tap anywhere they have been to look there. Cloud covers what nobody has seen. They have to work out how to cross the water themselves, and that can take them a few seasons. After that, where they go is up to them.</p><h3>Their minds</h3><p><b>Mind</b> shows what they want right now and the plan they have made, and what else they were weighing up. <b>Thoughts</b> is their inner voice. <b>Memory</b> is what they will keep. <b>Knows</b> is everything they can make. <b>Words</b> is their language. <b>Bond</b> is how they feel about each other. <b>Brain</b> is a picture of the whole mind at work.</p><p>Each of them usually has a dream: one far-off thing they work toward for days. You can see it under <b>Mind</b>. Whispering the right things to them can help.</p>' +
     '<h3>The sky</h3><p>You are the sky. Tap ✦ to drop a gift, whisper an idea, send rain or sunshine, a warm wind, a rainbow, a falling star, or lightning. Each power needs time to come back. If they come to believe in you, they may start to leave you gifts too.' + ' You can also speak to them: tap a person, then Speak.' + '</p>' +
-    '<h3>Time</h3><p>A day lasts six minutes at 1×. Use 10× or 30× to let seasons pass. The island only lives while the game is open. Close it and time stops until you come back.</p>');
+    '<h3>Time</h3><p>A day lasts six minutes at 1×. Use 10× or 30× to let seasons pass. Their world only moves while the game is open. Close it and time stops until you come back.</p>');
 };
 U.m_settings = function () {
   U.overlay('Settings', '<div class="menuList"><button id="subBtn">Subtitles under their words: ' + (R.subs ? 'on' : 'off') + '<small>Show what their words mean</small></button><button id="camBtn">Camera follows big moments: ' + (R.autoCam ? 'on' : 'off') + '<small>When something happens, the view goes to whoever did it</small></button><button id="sndB">Sound: ' + (K.Snd.on ? 'on' : 'off') + '<small>Sea, birds, fire, and their little voices</small></button><button id="hintB">Show the tips again<small>The first-time hints</small></button><button id="newBtn">Start a new island<small>A different island and two new people</small></button></div><div id="confirmNew"></div>');

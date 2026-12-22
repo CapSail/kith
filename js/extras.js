@@ -232,7 +232,9 @@ K.Hints = {
     ['Drag to look around. Pinch to zoom.', 'center'],
     ['Tap a person, or a card, to look inside their mind.', 'cards'],
     ['Tap ✦ to be the sky: gifts, rain, falling stars, and more.', 'sky'],
-    ['Press and hold a person to give them a pat.', 'center']
+    ['Press and hold a person to give them a pat.', 'center'],
+    ['Tap 🌍 to see the whole round world. Cloud hides what nobody has seen yet.', 'sky'],
+    ['A day takes 6 minutes. Use 10× or 30× to watch the seasons go by.', 'center']
   ],
   show: function () {
     try { if (localStorage.getItem('kith.hints') === 'done') return; } catch (e) { }

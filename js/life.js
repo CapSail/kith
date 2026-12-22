@@ -30,6 +30,7 @@ K.DREAMS = [
   { rid: 'sandals', d: 'feet that never hurt', t: 3 }, { rid: 'chime', d: 'music the wind can play', t: 3 }, { rid: 'bench', d: 'a place to sit side by side', t: 3 }, { rid: 'cache', d: 'a safe place for food', t: 2 },
   { rid: 'hut', d: 'a real house with walls', t: 4 }, { rid: 'bread', d: 'something warm to tear and share', t: 4 }, { rid: 'raft', d: 'the land across the water', t: 4, sail: 1 }, { rid: 'drum', d: 'a sound like a heartbeat', t: 4 }, { rid: 'salt', d: 'the taste hidden in the sea', t: 4 },
   { rid: 'smelt', d: 'whatever is hiding in the green rock', t: 5 }, { rid: 'copper_axe', d: 'an axe that sings', t: 6 }, { rid: 'copper_knife', d: 'an edge that never chips', t: 6 }, { rid: 'bell', d: 'a sound that carries across the island', t: 6 },
+  { rid: 'sail', d: 'catching the wind in something', t: 5 }, { rid: 'map', d: 'holding the whole world in two hands', t: 5, need: 'horizon' }, { rid: 'panpipes', d: 'a song from the hot green land', t: 5, need: 'bamboo' }, { rid: 'hammock', d: 'sleeping without touching the ground', t: 4 },
   { rid: 'glass', d: 'water that stays still forever', t: 5 }, { rid: 'lantern', d: 'a light to carry into the dark', t: 6 }, { rid: 'mirror', d: 'seeing what the other one sees', t: 7 }
 ];
 K.dreamDef = function (rid) { return K.DREAMS.find(function (d) { return d.rid === rid; }); };
@@ -75,19 +76,22 @@ K.dreamDone = function (W, a, d) {
 };
 K.pickDream = function (W, a) {
   var n = Object.keys(a.recipes).length, o = K.findOther(W, a), reach = 1 + n / 7;
-  var opts = K.DREAMS.filter(function (d) { return d.t <= reach + 1 && !K.dreamDone(W, a, d) && !(d.sail && !a.known.kinds.islet); });
+  var opts = K.DREAMS.filter(function (d) { return d.t <= reach + 1 && !K.dreamDone(W, a, d) && !(d.sail && !a.known.kinds.islet) && !(d.need === 'horizon' && !W.horizon) && !(d.need && d.need !== 'horizon' && !a.known.kinds[d.need]); });
   return K.wpick(opts, function (d) {
     var r = K.RID[d.rid], rel = 0.25; r.serves.forEach(function (s) { rel = Math.max(rel, a.desires[s] || 0); });
     if (d.rid === 'cloak' && K.seasonOf(W.t) >= 1) rel += 0.4;
     if (a.hobby === 'cooking' && /stew|bread|cook|tea|salt/.test(d.rid) || a.hobby === 'building' && /hut|bench|raft/.test(d.rid) || a.hobby === 'singing' && /flute|drum|bell|chime/.test(d.rid)) rel += 0.4;
     var far = K.chainFor(a, d.rid); if (far.some(function (c) { return c.seek && !K.CATCH[c.seek]; }) && !d.sail) rel *= 0.35;
     if (o && o.amb && o.amb.rid === d.rid) rel *= 0.5 + a.om.aff;
+    if (d.sail && !W.isletReached && n > 8) rel = rel * 2 + 0.8; // the sea keeps calling until somebody answers it
+    if (!(W.dreamt || {})[d.rid]) rel *= 1.35; if (d.t >= 5 && a.recipes.kiln) rel = rel * 1.6 + 0.3; if (d.rid === (a.lastDream || '')) rel *= 0.4;
     return rel / (1 + Math.abs(d.t - reach) * 0.5 + far.length * 0.12);
   });
 };
 K.ambText = function (W, a) { return !a.amb ? '' : a.amb.work ? K.WORKS[a.amb.work].d : (K.dreamDef(a.amb.rid) || {}).d; };
 K.setDream = function (W, a, d, how) {
-  a.amb = { rid: d.rid, t: W.t, clue: 0, n0: Math.max(1, K.chainFor(a, d.rid).length + 1) };
+  a.lastDream = d.rid; (W.dreamt = W.dreamt || {})[d.rid] = 1;
+  a.amb = { rid: d.rid, t: W.t, t2: W.t, best: 99, clue: 0, n0: Math.max(1, K.chainFor(a, d.rid).length + 1) };
   K.think(a, 'amb_start', { x: d.d });
   if (how !== 'shared') K.log(W, K.nameOf(W, a) + ' has started dreaming of ' + d.d + '.', 'hope', a.idn);
   K.remember(W, a, 'hope', 'I keep thinking about ' + d.d + '.', 0.4, 0.55, { subj: d.d });
@@ -96,6 +100,8 @@ K.ambTick = function (W, a) {
   if (a.asleep || a.down) return;
   if (!a.amb) {
     if (W.t < K.DAY * 0.6 || W.t < (a.ambRest || 0)) return;
+    var oth = K.findOther(W, a), sea = a.known.kinds.islet && !W.isletReached && K.dayOf(W.t) > 11 && K.isHome(W, a) && !(oth && oth.amb && oth.amb.rid === 'raft'); // one of them is always looking at the water
+    if (sea && a.lastDream !== 'raft') { K.setDream(W, a, K.dreamDef('raft')); return; }
     if (K.maybeWork(W, a)) return;
     var d0 = K.pickDream(W, a); if (d0) K.setDream(W, a, d0); else a.ambRest = W.t + K.DAY;
     return;
@@ -114,32 +120,46 @@ K.ambTick = function (W, a) {
     return;
   }
   var chain = K.chainFor(a, a.amb.rid), first = chain[0];
-  a.amb.next = null; a.amb.seek = null; a.amb.left = chain.length;
+  a.amb.next = null; a.amb.seek = null; a.amb.left = chain.length; if (chain.length < (a.amb.best || 99)) { a.amb.best = chain.length; a.amb.t2 = W.t; } // still getting somewhere
   a.amb.n0 = Math.max(a.amb.n0 || 1, chain.length + 1);
   if (first && first.rid) {
     a.amb.next = first.rid; a.amb.clue += 120 * a.traits.iq;
     var r = K.RID[first.rid];
     r.serves.forEach(function (s) { if ((a.desires[s] || 0) < 0.5) K.want(a, s, 0.02); });
-    if (a.amb.clue > K.DAY * (0.35 + r.tier * 0.16)) { // turned over long enough, a thing comes clear
+    if (a.amb.clue > K.DAY * (0.2 + r.tier * 0.08)) { // turned over long enough, a thing comes clear
       a.amb.clue = 0;
       var ids = K.exampleIds(a, r);
-      if (ids) { a.ideas = a.ideas.filter(function (q) { return !q.amb; }).slice(-6); a.ideas.push({ ids: ids, why: 'the dream of ' + d.d, str: 1.7, t: W.t, amb: 1 }); K.think(a, 'amb_idea', { x: K.listText(ids.map(K.iname)), y: d.d }); }
+      if (ids) { a.amb.try = { rid: r.id, ids: ids, st: r.st || null, t: W.t, n: 0 }; a.ideas = a.ideas.filter(function (q) { return !q.amb; }).slice(-6); a.ideas.push({ ids: ids, why: 'the dream of ' + d.d, str: 1.7, t: W.t, amb: 1 }); K.think(a, 'amb_idea', { x: K.listText(ids.map(K.iname)), y: d.d }); }
     }
   } else if (first && first.seek) {
     a.amb.seek = first.seek;
     if (K.CATCH[first.seek]) K.want(a, K.CATCH[first.seek], 0.05);
     else { a.needs.novelty = Math.max(0, a.needs.novelty - 0.02); if (!K.SRC_BY_ITEM[first.seek] || K.SRC_BY_ITEM[first.seek].every(function (e) { return K.ISLET_ONLY[e.k]; })) K.want(a, 'travel', 0.06); }
   }
-  if (W.t - a.amb.t > K.DAY * 14) { K.think(a, 'amb_drop', { x: d.d }); a.amb = null; a.ambRest = W.t + K.DAY; } // some dreams are let go
+  if (W.t - (a.amb.t2 || a.amb.t) > K.DAY * 8) { K.think(a, 'amb_drop', { x: d.d }); a.amb = null; a.ambRest = W.t + K.DAY; } // some dreams are let go
 };
 K.ISLET_ONLY = { obsidian: 1, glowcap: 1, oysters: 1, ruin: 1 };
+// a worked-out hunch: gather exactly these things, go to the right fire, and see
+K.planHunch = function (W, a) {
+  var T = a.amb.try, sim = K.simOf(a), steps = [], miss = 0; T.n++; if (T.n > 14) { a.amb.try = null; return null; }
+  for (var i = 0; i < T.ids.length; i++) { var id = T.ids[i], s = K.obtain(W, a, id, sim, 0, { filter: function (x) { return x === id; } }); if (!s) { if (T.ids[i]) miss++; continue; } if (s.length > 26 && !steps.length) return s; steps = steps.concat(s); if (steps.length > 30) return steps; }
+  if (miss) { if (steps.length) return steps; a.amb.try = null; a.amb.clue = K.DAY * 0.15; return null; } // that will not do: think of another way
+  if (T.st) { var stn = K.findStation(W, a, T.st, sim); if (!stn) { var sr = K.RID[K.STATION_RID[T.st]]; return a.recipes[sr.id] ? K.planRecipe(W, a, sr, K.simOf(a), 0) : null; } steps.push({ a: 'go', x: stn.x, y: stn.y, adj: true }); }
+  steps.push({ a: 'try', ids: T.ids, st: T.st }); a.trying = K.listText(T.ids.map(K.iname)); K.think(a, 'goal_experiment', { x: a.trying }); return steps;
+};
 // one piece at a time: whatever is missing gets fetched or made, and kept, until it can all be put together
 K.planDream = function (W, a) {
   var r = a.amb && K.RID[a.amb.rid]; if (!r) return null;
+  if (a.amb.try && a.recipes[a.amb.try.rid]) a.amb.try = null;
+  if (a.amb.try) return K.planHunch(W, a);
   if (a.amb.seek && K.SRC_BY_ITEM[a.amb.seek]) return K.planProbe(W, a, a.amb.seek);
   if (a.amb.next === 'salt' && !a.recipes.salt && !a.known.items.pot_seawater) return K.planSeawater(W, a);
-  if (K.dreamDef(a.amb.rid).sail && W.structs.some(function (s) { return s.type === 'raft'; })) return K.canVoyage(W, a) ? K.planSail(W, a, false) : null;
+  if (K.dreamDef(a.amb.rid).sail && W.structs.some(function (s) { return s.type === 'raft' && K.sameLand(W, s.x, s.y, a.x, a.y); })) return K.canVoyage(W, a) ? K.planSail(W, a, false) : null;
   if (!a.recipes[r.id]) { var nx = a.amb.next && a.recipes[a.amb.next] ? a.amb.next : null; if (!nx) return null; r = K.RID[nx]; }
+  if (K.invFree(a) < 4) { // too much in their arms: put down the spares
+    var have = {}, keep = r.in.map(function (x) { return x.t; }); a.inv.slice().forEach(function (it) { have[it.id] = (have[it.id] || 0) + 1; if (it.d || it.mail || keep.some(function (k) { return K.matches(it.id, k); })) return; var D = K.ITEMS[it.id], spare = have[it.id] > 1 && (D.tool || D.music || !K.isFood(it.id)) || K.invFree(a) < 2 && !D.tool && !D.carry && !D.wear && !K.isFood(it.id) && !(K.itemVal && K.itemVal(it.id) > 6); if (spare && K.invFree(a) < 5 && a.inv.length > 3) { a.inv.splice(a.inv.indexOf(it), 1); K.dropItem(W, a.x, a.y, it); } });
+  }
+  if (r.st && r.st !== 'fire' && a.recipes[K.STATION_RID[r.st]] && !K.findStation(W, a, r.st, K.simOf(a)) && !K.coldStation(W, a, r.st, K.simOf(a))) r = K.RID[K.STATION_RID[r.st]]; // the old one is gone: build another
   var sim = K.simOf(a); sim.budget = 900;
   var all = K.planRecipe(W, a, r, sim, 0); if (all && all.length < 34) return all;
   sim = K.simOf(a); sim.budget = 900;
@@ -161,15 +181,15 @@ K.workFrac = function (s) { var def = K.WORKS[s.w].need, t = 0, g = 0; for (var 
 K.maybeWork = function (W, a) {
   var o = K.findOther(W, a), cur = K.workOf(W);
   if (cur) { if (a.om.aff > 0.2 && K.chance(0.5)) { a.amb = { work: cur.w, t: W.t }; return true; } return false; }
-  if (!a.home || a.onIslet || a.om.aff < 0.45 || K.dayOf(W.t) < 16 || Object.keys(a.recipes).length < 24 || W.t - (W.lastWork || 0) < K.DAY * 5) return false;
+  if (!a.home || !K.isHome(W, a) || a.om.aff < 0.45 || K.dayOf(W.t) < 16 || Object.keys(a.recipes).length < 24 || W.t - (W.lastWork || 0) < K.DAY * 5) return false;
   var id = !K.workDone(W, 'ring') ? 'ring' : (W.ruin || 0) >= K.RUIN.length && !K.workDone(W, 'tower') && a.recipes.brick && K.canGet(a, 'log') ? 'tower' : W.structs.filter(function (s) { return s.w === 'figure'; }).length < 4 && K.chance(0.35) && K.canGet(a, 'log') ? 'figure' : null;
   if (!id) return false;
   var site = null, bs = -1e9;
   for (var q = 0; q < 160; q++) {
-    var x = K.ri(3, W.w - 4), y = K.ri(3, W.h - 4), i = K.idx(W, x, y);
+    var sp = K.patchSpot(W, 3), x = sp.x, y = sp.y, i = K.idx(W, x, y);
     if (!a.seen[i] || W.zone[i] === 6 || !K.walkable(W, x, y) || W.ter[i] === K.T.MARSH || W.ter[i] === K.T.STREAM || W.structs.some(function (s) { return K.dist(s.x, s.y, x, y) < 3.2; })) continue;
     if (!K.reachable(W, a.x, a.y, x, y)) continue;
-    var dh = K.dist(x, y, a.home.x, a.home.y), sc = id === 'tower' ? -(W.islet.x > W.w / 2 ? x : W.w - x) - dh * 0.3 : -Math.abs(dh - 7) + (W.ter[i] === K.T.MEADOW || W.ter[i] === K.T.GRASS ? 2 : 0);
+    var dh = K.dist(x, y, a.home.x, a.home.y), sc = id === 'tower' ? -Math.sign(W.islet.x - W.patch.x - 22) * (x - W.patch.x) - dh * 0.3 : -Math.abs(dh - 7) + (W.ter[i] === K.T.MEADOW || W.ter[i] === K.T.GRASS ? 2 : 0);
     if (sc > bs) { bs = sc; site = { x: x, y: y }; }
   }
   if (!site) return false;
@@ -217,7 +237,7 @@ K.lifeWorld = function (W) {
   // things that belong to a season go with it
   for (var i = W.structs.length - 1; i >= 0; i--) {
     var st = W.structs[i];
-    if (st.type === 'snowman' && s !== 3 && t - st.t > K.DAY * 0.3) { W.structs.splice(i, 1); K.log(W, 'The snow person has melted. Only its ' + (st.hat || 'stick arms') + ' lie in the wet grass.', 'world'); W.agents.forEach(function (a) { K.feel(a, 'sad', 0.12); }); }
+    if (st.type === 'snowman' && K.seasonAt(W, st.y) !== 3 && t - st.t > K.DAY * 0.3) { W.structs.splice(i, 1); K.log(W, 'The snow person has melted. Only its ' + (st.hat || 'stick arms') + ' lie in the wet grass.', 'world'); W.agents.forEach(function (a) { K.feel(a, 'sad', 0.12); }); }
     else if (st.type === 'sandcastle' && (t - st.t > K.DAY * 1.2 || (W.weather.k === 'storm' && t - st.t > 200))) W.structs.splice(i, 1);
   }
   // the tower is lit by whoever tends it; one night, something answers
@@ -233,11 +253,11 @@ K.lifeWorld = function (W) {
     });
     if (K.onBig) K.onBig('voyage', W.agents[0]);
   }
-  if (W.answer && t >= (W.nextMail || 0) && h > 7 && h < 16) {
+  if (W.answer && t >= (W.nextMail || 0) && h > 7 && h < 16 && W.agents.some(function (a) { return K.isHome(W, a); })) {
     W.nextMail = t + K.DAY * K.rf(3, 6); W.mailN = (W.mailN || 0) + 1;
     var m = K.SEA_MAIL[W.mailN - 1];
     if (!m && W.structs.concat([]).length) m = { id: K.pick(['bottle', 'pearl', 'glass', 'figurine']), t: K.pick(['The tide leaves something at the edge of the beach.', 'Something small washes in from the direction of the other light.']), m: 'Another gift from the other light.' };
-    var spot = null; for (var q = 0; q < 300 && !spot; q++) { var x = K.ri(1, W.w - 2), y = K.ri(1, W.h - 2); if (K.ter(W, x, y) === K.T.SAND && !K.onIslet(W, x, y) && !K.structAt(W, x, y) && (K.isSea(W, x + 1, y) || K.isSea(W, x, y - 1) || K.isSea(W, x, y + 1) || K.isSea(W, x - 1, y))) spot = [x, y]; }
+    var spot = null; for (var q = 0; q < 300 && !spot; q++) { var sp = K.patchSpot(W, 1), x = sp.x, y = sp.y; if (K.ter(W, x, y) === K.T.SAND && !K.onIslet(W, x, y) && !K.structAt(W, x, y) && (K.isSea(W, x + 1, y) || K.isSea(W, x, y - 1) || K.isSea(W, x, y + 1) || K.isSea(W, x - 1, y))) spot = [x, y]; }
     if (spot) { var it = K.newItem(W, m.id); it.mail = 1; it.mt = m.m; K.dropItem(W, spot[0], spot[1], it); W.mail = { x: spot[0], y: spot[1], id: m.id, t: t }; K.fx(W, 'gift', spot[0], spot[1]); K.log(W, m.t, W.mailN <= K.SEA_MAIL.length ? 'wonder' : 'world'); }
   }
   // a year
@@ -249,12 +269,12 @@ K.lifeWorld = function (W) {
   // the edges wear smooth: closeness needs tending, and anger cools
   if (t % 1200 === 0) W.agents.forEach(function (a) { if (a.om.aff > 0.5) a.om.aff -= (a.om.aff - 0.5) * 0.03; else if (a.om.aff < 0.2) a.om.aff += 0.004; a.om.grudge = Math.max(0, (a.om.grudge || 0) - 0.02); });
   // rabbits that chose somebody
-  W.animals.forEach(function (an) { if (an.tame == null) return; var o = W.agents[an.tame]; if (!o || o.onIslet) return; var d = K.dist(an.x, an.y, o.x, o.y); if (d > 2.4) { var tx = Math.round(o.x + K.rf(-1.4, 1.4)), ty = Math.round(o.y + K.rf(-1.4, 1.4)); if (K.walkable(W, tx, ty)) { an.tx = tx; an.ty = ty; } if (d > 12 && K.walkable(W, Math.round(o.x), Math.round(o.y)) && !o.asleep) { an.lost = (an.lost || 0) + 1; if (an.lost > 14) { an.x = an.tx = Math.round(o.x); an.y = an.ty = Math.round(o.y); an.lost = 0; } } else an.lost = 0; } });
+  W.animals.forEach(function (an) { if (an.tame == null) return; var o = W.agents[an.tame]; if (!o || o.onIslet) return; var d = K.dist(an.x, an.y, o.x, o.y); if (d > 2.4) { var tx = Math.round(o.x + K.rf(-1.4, 1.4)), ty = Math.round(o.y + K.rf(-1.4, 1.4)); if (K.walkable(W, tx, ty)) { an.tx = tx; an.ty = ty; } if (d > 40) return; if (d > 12 && K.walkable(W, Math.round(o.x), Math.round(o.y)) && !o.asleep) { an.lost = (an.lost || 0) + 1; if (an.lost > 14) { an.x = an.tx = Math.round(o.x); an.y = an.ty = Math.round(o.y); an.lost = 0; } } else an.lost = 0; } });
 };
 K.petOf = function (W, a) { return W.animals.find(function (an) { return an.tame === a.idn; }); };
 
 // ---- small joys. Each: name (panel), doing, dur, near (where), done
-K.beachSpot = function (W, a) { var best = null, bd = 1e9; for (var i = 0; i < W.ter.length; i++) { if (W.ter[i] !== K.T.SAND || !a.seen[i] || W.obj[i]) continue; var x = i % W.w, y = (i / W.w) | 0; if (!K.sameLand(W, x, y, a.x, a.y) || K.structAt(W, x, y)) continue; if (!(K.isSea(W, x + 1, y) || K.isSea(W, x - 1, y) || K.isSea(W, x, y + 1) || K.isSea(W, x, y - 1))) continue; var d = K.dist(x, y, a.x, a.y) + K.hash2(x, y + K.dayOf(W.t)) * 5; if (d < bd) { bd = d; best = { x: x, y: y, d: d }; } } return best; };
+K.beachSpot = function (W, a) { var best = null, bd = 1e9; for (var y = Math.round(a.y) - 20; y <= a.y + 20; y++) for (var x = Math.round(a.x) - 20; x <= a.x + 20; x++) { if (!K.inb(W, x, y)) continue; var i = y * W.w + x; if (W.ter[i] !== K.T.SAND || !a.seen[i] || W.obj[i]) continue; if (!K.sameLand(W, x, y, a.x, a.y) || K.structAt(W, x, y)) continue; if (!(K.isSea(W, x + 1, y) || K.isSea(W, x - 1, y) || K.isSea(W, x, y + 1) || K.isSea(W, x, y - 1))) continue; var d = K.dist(x, y, a.x, a.y) + K.hash2(x, y + K.dayOf(W.t)) * 5; if (d < bd) { bd = d; best = { x: x, y: y, d: d }; } } return best; };
 K.fun = function (a, f, n) { a.needs.fun = Math.min(1, a.needs.fun + f); a.needs.novelty = Math.min(1, a.needs.novelty + (n || 0)); };
 K.isWith = function (W, a, k) { var o = K.findOther(W, a); return o && !o.asleep && K.dist(o.x, o.y, a.x, a.y) < 4 && (!k || o.act && o.act.lk === k || o.lastL === k && W.t - o.lastLT < 200) ? o : null; };
 K.closer = function (W, a, o, amt) { a.om.aff = K.clamp(a.om.aff + amt, -1, 1); o.om.aff = K.clamp(o.om.aff + amt, -1, 1); a.needs.social = Math.min(1, a.needs.social + 0.15); o.needs.social = Math.min(1, o.needs.social + 0.15); };
@@ -360,24 +380,24 @@ K.makeUp = function (W, a, b) {
 
 // ---- the choices all this adds to a mind
 K.lifeGoals = function (W, a, add, c) {
-  var n = a.needs, tr = a.traits, t = W.t, h = K.hourOf(t), o = c.other, s = K.seasonOf(t), wk = W.weather.k, sun = K.sunOf(t), ok = n.food > 0.35 && n.water > 0.3 && n.warmth > 0.42 && a.sick < 0.15 && n.health > 0.5;
+  var n = a.needs, tr = a.traits, t = W.t, h = K.hourOf(t), o = c.other, s = K.seasonAt(W, a.y), wk = W.weather.k, sun = K.sunOf(t), ok = n.food > 0.35 && n.water > 0.3 && n.warmth > 0.42 && a.sick < 0.15 && n.health > 0.5;
   if (o && !o.down && !o.asleep && (a.om.grudge || 0) > 0 && !a.onIslet === !o.onIslet && t - (a.om.gt || 0) > K.DAY * 0.12) add('makeup', (0.4 + tr.agree * 1.3) * Math.min(1, (t - a.om.gt) / (K.DAY * 0.6)) + a.om.aff * 0.4, 'the quarrel still hurts');
   if (o && o.onIslet && !a.onIslet && W.structs.some(function (q) { return q.type === 'raft' && !K.onIslet(W, q.x, q.y); })) add('rescue', 2.6 + a.om.aff * 0.6, K.nameOf(W, o) + ' is stuck across the water');
   if (!ok) return;
-  if (a.amb && !a.amb.work && sun > 0) { if (a.recipes[a.amb.rid] || a.amb.next && a.recipes[a.amb.next] || !a.amb.next && !a.amb.seek || a.amb.next === 'salt' && !a.known.items.pot_seawater || a.amb.seek && K.probes(W, a).some(function (p) { return p.s.i === a.amb.seek && K.canGet(a, p.s.tool); })) add('dream', 0.55 + tr.consc * 0.35 + (a.goal && a.goal.g === 'dream' ? 0.25 : 0), 'dreams of ' + K.ambText(W, a)); }
+  if (a.amb && !a.amb.work && sun > 0) { if (a.amb.try || a.recipes[a.amb.rid] || a.amb.next && a.recipes[a.amb.next] || !a.amb.next && !a.amb.seek || a.amb.next === 'salt' && !a.known.items.pot_seawater || a.amb.seek && K.probes(W, a).some(function (p) { return p.s.i === a.amb.seek && K.canGet(a, p.s.tool); })) add('dream', 0.68 + tr.consc * 0.35 + (a.amb.try ? 0.15 : 0) + (a.goal && a.goal.g === 'dream' ? 0.25 : 0), 'dreams of ' + K.ambText(W, a)); }
   if (sun > 0.2) { var pr = K.probes(W, a).find(function (p) { return K.hasTool(a, p.s.tool); }); if (pr) add('probe', 0.55 + tr.open * 0.5 + tr.iq * 0.2, 'what will this tool do?'); }
   if (a.gifts && a.gifts.length && !a.onIslet) add('fetch', 1.5, 'something fell from the sky');
-  if (a.amb && a.amb.work && sun > 0 && !a.onIslet && K.workOf(W)) add('work', 0.62 + tr.consc * 0.3 + (a.goal && a.goal.g === 'work' ? 0.25 : 0), 'building ' + K.ambText(W, a));
+  if (a.amb && a.amb.work && sun > 0 && K.isHome(W, a) && K.workOf(W)) add('work', 0.7 + tr.consc * 0.3 + (a.goal && a.goal.g === 'work' ? 0.25 : 0), 'building ' + K.ambText(W, a));
   var hunts = Math.max(a.desires.hunt || 0, a.amb && K.CATCH[a.amb.seek] === 'hunt' ? 0.75 : 0); if (!a.onIslet && hunts > 0.3 && K.bestTool(a, 'hunt') > 0 && a.beasts.rabbit && t - a.beasts.rabbit.t < K.DAY && sun > 0.3) add('hunt', hunts * 0.9, 'a rabbit was near');
   var fishes = Math.max(a.desires.fish || 0, a.amb && a.amb.seek === 'fish_raw' ? 0.75 : 0, n.food < 0.6 ? 0.45 : 0); if (fishes > 0.3 && K.bestTool(a, 'fish') > 0 && a.beasts.fish && sun > 0.3) add('fish', fishes * (0.6 + K.bestTool(a, 'fish') * 0.25), 'fish in the water');
-  var tower = W.structs.find(function (q) { return q.type === 'work' && q.w === 'tower' && q.done; }); if (tower && !tower.lit && h > 18.5 && h < 22 && !a.onIslet && wk !== 'storm') add('beacon', 1.25 + (W.answer ? 0.1 : 0.3), 'the tower should be lit');
-  if (W.mail && !a.onIslet && sun > 0.2) add('l_mail', 2.2, 'something is on the beach');
+  var tower = W.structs.find(function (q) { return q.type === 'work' && q.w === 'tower' && q.done; }); if (tower && !tower.lit && h > 18.5 && h < 22 && K.isHome(W, a) && wk !== 'storm') add('beacon', 1.25 + (W.answer ? 0.1 : 0.3), 'the tower should be lit');
+  if (W.mail && K.isHome(W, a) && sun > 0.2) add('l_mail', 2.2, 'something is on the beach');
   if (a.onIslet && (W.ruin || 0) < K.RUIN.length && a.known.kinds.ruin && sun > 0.2) add('l_read', 1.7, 'the old marks');
   if (t < (a.cool.leis || 0)) return;
   var bored = (1 - n.fun), L = function (k, u, why) { add('l_' + k, u * (0.25 + bored * 0.9), why); };
   var grud = (a.om.grudge || 0) > 0.1, near = o && !o.asleep && !o.down && !grud && K.dist(o.x, o.y, a.x, a.y) < 12 && !a.onIslet === !o.onIslet;
   if (s === 3 && sun > 0.4 && n.warmth > 0.6 && W.structs.filter(function (q) { return q.type === 'snowman'; }).length < 2 && !a.onIslet) L('snowman', 1.1, 'so much snow');
-  if ((s === 1 || s === 0 && W.temp > 14) && sun > 0.5 && wk !== 'storm' && wk !== 'rain') { L('sandcastle', 0.55 + tr.open * 0.3, 'warm sand'); if (s === 1 && W.temp > 18 && a.fear !== 'deep water') L('swim', 1.0, 'hot day'); }
+  if ((s === 1 || s === 0 && K.tempAt(W, a.y) > 14) && sun > 0.5 && wk !== 'storm' && wk !== 'rain') { L('sandcastle', 0.55 + tr.open * 0.3, 'warm sand'); if (s === 1 && K.tempAt(W, a.y) > 18 && a.fear !== 'deep water') L('swim', 1.0, 'hot day'); }
   if (sun > 0.3 && s !== 3) L('skim', 0.6, 'flat stones, still water');
   if (sun < 0.25 && wk === 'clear' && n.energy > 0.3 && (h > 19 && h < 23.5)) add('l_stars', (0.75 + tr.open * 0.7 + (a.hobby === 'stargazing' ? 0.6 : 0)) * (0.5 + bored * 0.6) + 0.95, 'a clear night');
   if (h > 17.2 && h < 19.2 && wk !== 'rain' && wk !== 'storm' && wk !== 'fog') L('sit', 0.75 + (near ? a.om.aff * 0.5 : 0), 'the light is going gold');
@@ -387,6 +407,7 @@ K.lifeGoals = function (W, a, add, c) {
   else if (!a.onIslet && sun > 0.3 && K.dayOf(t) > 5 && a.beasts.rabbit && t - a.beasts.rabbit.t < 900 && (K.invFind(a, 'berry') || K.invFind(a, 'grain') || K.invFind(a, 'apple'))) L('feed', 0.45 + tr.agree * 0.9, 'a rabbit is watching');
 };
 K.lifePlan = function (W, a, g) {
+  if (g.g === 'odyssey' || g.g === 'homeward' || g.g === 'trek') return K.travelPlan(W, a, g);
   var o = K.findOther(W, a), k = g.g.indexOf('l_') === 0 ? g.g.slice(2) : null, st, b, w;
   if (k && k !== 'mail' && k !== 'read') a.cool.leis = W.t + 260;
   switch (g.g) {
@@ -400,13 +421,13 @@ K.lifePlan = function (W, a, g) {
     case 'makeup': return [{ a: 'go', who: o.idn }, { a: 'lsorry' }];
     case 'beacon': w = W.structs.find(function (q) { return q.type === 'work' && q.w === 'tower' && q.done; }); if (!w) return null; st = K.obtain(W, a, 'fuel', K.simOf(a), 1, { filter: function (id) { return id === 'stick' || id === 'log' || id === 'charcoal'; } }); return st && st.concat([{ a: 'go', x: w.x, y: w.y, adj: true }, { a: 'lact', k: 'light', dur: 60, sid: w.id }]);
     case 'l_mail': return W.mail ? [{ a: 'go', x: W.mail.x, y: W.mail.y, adj: true }, { a: 'lact', k: 'mail', dur: 60, x: W.mail.x, y: W.mail.y }] : null;
-    case 'l_read': for (var i = 0; i < W.obj.length; i++) if (W.obj[i] && W.obj[i].k === 'ruin') return [{ a: 'go', x: i % W.w, y: (i / W.w) | 0, adj: true }, { a: 'lact', k: 'read', dur: 150 }]; return null;
+    case 'l_read': w = K.nearTile(W, a.x, a.y, 14, function (i) { return W.obj[i] && W.obj[i].k === 'ruin'; }); return w && [{ a: 'go', x: w.x, y: w.y, adj: true }, { a: 'lact', k: 'read', dur: 150 }];
     case 'l_snowman': K.think(a, 'l_snow'); K.invite(W, a, 'snowman', 2, 100); return [{ a: 'lact', k: 'snowman', dur: 170 }];
     case 'l_sandcastle': b = K.beachSpot(W, a); if (!b || b.d > 16) return null; return [{ a: 'go', x: b.x, y: b.y }, { a: 'lact', k: 'sandcastle', dur: 160, ask: 1 }];
     case 'l_swim': b = K.beachSpot(W, a); if (!b || b.d > 18) return null; return [{ a: 'go', x: b.x, y: b.y }, { a: 'lact', k: 'swim', dur: 170, ask: 1 }];
     case 'l_skim': w = K.waterTiles(W, a, K.chance(0.6)); if (!w || w.d > 14) return null; st = K.obtain(W, a, 'stone', K.simOf(a), 2, { filter: function (id) { return id === 'stone'; } }); return st && st.concat([{ a: 'go', x: w.x, y: w.y, adj: true }, { a: 'lact', k: 'skim', dur: 70 }]);
     case 'l_stars': K.think(a, 'l_stars'); K.invite(W, a, 'stars', 1.4, 150); return [{ a: 'lact', k: 'stars', dur: 190 }];
-    case 'l_sit': w = W.structs.find(function (q) { return q.type === 'bench'; }); b = w && K.dist(w.x, w.y, a.x, a.y) < 12 ? { x: w.x, y: w.y, d: 1 } : K.beachSpot(W, a); if (!b || b.d > 16) return null; return [{ a: 'go', x: b.x, y: b.y }, { a: 'lact', k: 'sit', dur: 200, ask: 1 }];
+    case 'l_sit': w = W.structs.find(function (q) { return q.type === 'bench' && K.here(W, a, q, 12); }); b = w && K.dist(w.x, w.y, a.x, a.y) < 12 ? { x: w.x, y: w.y, d: 1 } : K.beachSpot(W, a); if (!b || b.d > 16) return null; return [{ a: 'go', x: b.x, y: b.y }, { a: 'lact', k: 'sit', dur: 200, ask: 1 }];
     case 'l_dance': return [{ a: 'go', who: o.idn, near: 2.4 }, { a: 'lact', k: 'dance', dur: 130 }];
     case 'l_story': return [{ a: 'go', who: o.idn }, { a: 'talk', kind: 'story' }];
     case 'l_pet': w = K.petOf(W, a); if (!w) return null; w.calm = W.t + 200; return [{ a: 'lact', k: 'pet', dur: 70 }];
