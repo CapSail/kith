@@ -139,15 +139,24 @@ M.setSpeed = function (s) {
   M.speed = s;
   document.querySelectorAll('#speed button').forEach(function (b) { b.classList.toggle('on', +b.dataset.s === s); });
 };
+// While they both sleep and nobody is doing anything, the night goes by quickly. Any touch, open panel or waking brings back the chosen speed.
+M.NIGHT = 30; M.touchT = 0; M.rush = 0; M.nights = true;
+try { M.nights = localStorage.getItem('kith.nights') !== '0'; } catch (e) { }
+['pointerdown', 'pointermove', 'wheel', 'keydown'].forEach(function (k) { window.addEventListener(k, function (e) { if (k !== 'pointermove' || e.buttons) M.touchT = performance.now(); }, { capture: true, passive: true }); });
+M.canRush = function (W) {
+  return M.nights && M.started && M.speed > 0 && M.speed < M.NIGHT && W.agents.every(function (a) { return a.asleep && !a.down; }) &&
+    K.UI.open == null && !K.UI.mode && $('overlay').hidden && $('hint').hidden && performance.now() - M.touchT > 3000;
+};
 M.frame = function (ts) {
   requestAnimationFrame(M.frame);
   var W = K.W; if (!W) return;
   var dt = Math.min(0.25, (ts - (M.last || ts)) / 1000); M.last = ts;
   if (M.speed > 0 && !document.hidden) {
-    M.acc += dt * 10 * M.speed;
+    var fast = M.canRush(W); M.rush = fast ? Math.min(1, M.rush + dt * 1.5) : 0;
+    M.acc += dt * 10 * (M.speed + (M.NIGHT - M.speed) * M.rush);
     var n = Math.floor(M.acc); M.acc -= n;
     var t0 = performance.now();
-    for (var i = 0; i < n; i++) { M.stepSafe(W); if (performance.now() - t0 > 24) { M.acc = 0; break; } }
+    for (var i = 0; i < n; i++) { M.stepSafe(W); if (M.rush && !W.agents.every(function (a) { return a.asleep; })) { M.rush = 0; M.acc = 0; break; } if (performance.now() - t0 > 24) { M.acc = 0; break; } }
     if (n) M.dirty = true;
   }
   M.viewT = (M.viewT || 0) + dt;
@@ -160,6 +169,7 @@ M.frame = function (ts) {
     V.t += 40; // room for their speech above the head
     R.view = V;
   }
+  var np = $('nightPill'), show = M.rush > 0 && M.speed > 0; if (np && np.hidden === show) np.hidden = !show;
   R.draw(W, $('map'));
   M.uiT = (M.uiT || 0) + dt;
   if (M.uiT > 0.35) {
