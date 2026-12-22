@@ -108,7 +108,7 @@ M.resume = function (str) {
   var W = K.deserialize(str);
   K.W = W;
   // The island only lives while the game is open: no catching up on time spent away.
-  M.start(W, null);
+  M.start(W, null); K.Show.welcome(W);
 };
 // the island before this one, if there was one: swaps the two, so nothing is lost either way
 M.prevSave = function () { try { return localStorage.getItem(LS_KEY + '.prev'); } catch (e) { return null; } };
@@ -136,7 +136,7 @@ M.awayReport = function (a) {
 
 // ---------- loop
 M.setSpeed = function (s) {
-  M.speed = s;
+  M.speed = s; if (K.Show) K.Show.hushT = 0;
   document.querySelectorAll('#speed button').forEach(function (b) { b.classList.toggle('on', +b.dataset.s === s); });
 };
 // While they both sleep and nobody is doing anything, the night goes by quickly. Any touch, open panel or waking brings back the chosen speed.
@@ -153,10 +153,10 @@ M.frame = function (ts) {
   var dt = Math.min(0.25, (ts - (M.last || ts)) / 1000); M.last = ts;
   if (M.speed > 0 && !document.hidden) {
     var fast = M.canRush(W); M.rush = fast ? Math.min(1, M.rush + dt * 1.5) : 0;
-    M.acc += dt * 10 * (M.speed + (M.NIGHT - M.speed) * M.rush);
+    var hush = K.Show.hush() && !fast; M.acc += dt * 10 * (hush ? Math.min(1, M.speed) : M.speed + (M.NIGHT - M.speed) * M.rush);
     var n = Math.floor(M.acc); M.acc -= n;
     var t0 = performance.now();
-    for (var i = 0; i < n; i++) { M.stepSafe(W); if (M.rush && !W.agents.every(function (a) { return a.asleep; })) { M.rush = 0; M.acc = 0; break; } if (performance.now() - t0 > 24) { M.acc = 0; break; } }
+    for (var i = 0; i < n; i++) { M.stepSafe(W); if (!hush && !fast && K.Show.hush()) { M.acc = 0; break; } if (M.rush && !W.agents.every(function (a) { return a.asleep; })) { M.rush = 0; M.acc = 0; if (K.hourOf(W.t) > 4 && K.hourOf(W.t) < 10) K.Show.morning(W); break; } if (performance.now() - t0 > 24) { M.acc = 0; break; } }
     if (n) M.dirty = true;
   }
   M.viewT = (M.viewT || 0) + dt;
@@ -169,7 +169,7 @@ M.frame = function (ts) {
     V.t += 40; // room for their speech above the head
     R.view = V;
   }
-  var np = $('nightPill'), show = M.rush > 0 && M.speed > 0; if (np && np.hidden === show) np.hidden = !show;
+  var np = $('nightPill'), slowed = M.speed > 1 && K.Show.hush(), show = (M.rush > 0 || slowed) && M.speed > 0; if (np && show) { var nt = slowed && !M.rush ? '✨ A big moment. Time has slowed' : '💤 Both asleep. The night is passing'; if (np.textContent !== nt) np.textContent = nt; } if (np && np.hidden === show) np.hidden = !show;
   R.draw(W, $('map'));
   M.uiT = (M.uiT || 0) + dt;
   if (M.uiT > 0.35) {
@@ -179,7 +179,7 @@ M.frame = function (ts) {
     var narrow = window.innerWidth < 520, wy = W.agents[R.follow || 0].y, tmp = Math.round(K.tempAt(W, wy)), sea = K.cap(K.SEASONS[K.seasonAt(W, wy)]);
     $('tinfo').textContent = narrow ? K.fmtTime(W.t).replace(' ', '') + ' · ' + tmp + '°' : sea + ' · ' + K.fmtTime(W.t) + wx + ' · ' + tmp + '°';
     $('day').textContent = narrow ? { Spring: '🌸', Summer: '☀️', Autumn: '🍂', Winter: '❄️' }[sea] + ' Day ' + K.dayOf(W.t) : 'Day ' + K.dayOf(W.t);
-    K.UI.renderCards();
+    K.UI.renderCards(); K.Show.glow(W);
     if (K.UI.open != null) K.UI.renderSheet();
   }
   if (Date.now() - M.lastSave > 20000 && M.dirty) { M.dirty = false; M.save(); }
@@ -312,6 +312,7 @@ M.tap = function (sx, sy) {
 
 // ---------- toasts from the story
 K.onLog = function (e) {
+  if (!M.catching) K.Show.log(e);
   if (!K.UI.toast || M.catching) return;
   var show = { discovery: 1, love: 1, sky: 1, name: 1, word: 1, danger: 1, make: 1, hope: 1, wonder: 1 };
   if (show[e.kind]) K.UI.toast(e.text, e.kind === 'make' ? 'discovery' : e.kind, e.who);
@@ -322,6 +323,7 @@ K.onBig = function (k, a) {
   M.dirty = true;
   if (k === 'name' || k === 'discovery' || k === 'voyage') setTimeout(M.save, 50);
   if (M.catching) return;
+  K.Show.big(k);
   K.Snd.cue(k === 'offer' ? 'sky' : k);
   if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive && (k === 'discovery' || k === 'name' || k === 'love')) try { navigator.vibrate(25); } catch (e) { }
   // the camera drifts to where something just happened, unless you are looking around yourself

@@ -37,7 +37,7 @@ U.desc = function (W, a) {
 U.init = function (W) {
   var cards = $('cards');
   cards.innerHTML = W.agents.map(function (a) {
-    return '<button class="card" id="card' + a.idn + '" data-i="' + a.idn + '"><canvas width="32" height="32"></canvas><div><div class="nm"><span class="n"></span><i class="m"></i></div><div class="dn"></div><div class="bars">' +
+    return '<button class="card" id="card' + a.idn + '" data-i="' + a.idn + '"><canvas width="32" height="32"></canvas><div><div class="nm"><span class="n"></span><i class="m"></i></div><div class="dn"></div><div class="wk"><i></i></div><div class="bars">' +
       U.NEEDS.slice(0, 5).map(function (n) { return '<span title="' + n[1] + '"><i style="background:' + n[2] + '"></i></span>'; }).join('') + '</div></div></button>';
   }).join('');
   cards.querySelectorAll('.card').forEach(function (b) { b.onclick = function () { U.openSheet(+b.dataset.i); }; });
@@ -58,6 +58,7 @@ U.renderCards = function () {
     el.querySelector('.n').textContent = K.nameOf(W, a);
     el.querySelector('.m').textContent = a.asleep ? 'asleep' : a.down ? 'collapsed' : U.desc(W, a);
     el.querySelector('.dn').textContent = a.doing;
+    var pg = K.Show.progress(a), wk = el.querySelector('.wk'); wk.className = 'wk' + (pg ? pg.build ? ' on big' : ' on' : ''); wk.firstChild.style.width = pg ? Math.round(pg.f * 100) + '%' : '0';
     var bars = el.querySelectorAll('.bars i');
     U.NEEDS.slice(0, 5).forEach(function (n, i) { bars[i].style.width = Math.round(a.needs[n[0]] * 100) + '%'; });
     R.portrait(a, el.querySelector('canvas'));
@@ -109,6 +110,7 @@ U.tab_mind = function (W, a) {
   (a.plan || []).slice(0, 3).forEach(function (s) { steps.push(U.stepText(W, a, s)); });
   while (steps.length < 4) steps.push('');
   h += '<ol class="steps">' + steps.slice(0, 4).map(function (s) { return '<li' + (s ? '' : ' class="nil"') + '>' + K.esc(s) + '</li>'; }).join('') + '</ol>';
+  var pg = K.Show.progress(a); h += '<span class="ab"><i style="width:' + (pg ? Math.round(pg.f * 100) : 0) + '%"></i></span>';
   h += '</div>';
   var last = a.thoughts[a.thoughts.length - 1];
   h += '<p class="th last" style="margin-top:10px"><span>' + K.esc(last ? last.text : 'Quiet so far.') + '</span><small>' + (last ? K.agoText(W.t - last.t) : '') + '</small></p>';
@@ -282,6 +284,7 @@ U.menu = function () {
     '<button data-m="sky">✦ The sky\'s powers<small>Gifts, whispers, rain, rainbows, falling stars</small></button>' +
     '<button data-m="world">🌍 The world<small>Turn the globe. See where they have been</small></button>' +
     '<button data-m="photo">📷 Take a picture<small>Save this moment</small></button>' +
+    '<button data-m="album">🖼 Photo album<small>Big moments, kept by themselves</small></button>' +
     '<button data-m="guide">📖 Field guide<small>Creatures, food, things built, places. Fills in as they find them</small></button>' +
     '<button data-m="story">📜 The story so far<small>Everything that has happened to them</small></button>' +
     '<button data-m="book">💡 Discoveries<small>What they have worked out, and who knows it</small></button>' +
@@ -410,17 +413,18 @@ U.m_island = function () {
 };
 U.m_how = function () {
   U.overlay('How to play', '<p>This is not a game you win. Two people live here, and they think for themselves. Each one has needs, moods, memories, dreams, plans and a personality. They learn by trying things, by watching each other, and by talking. They start with no words, so they make up words and slowly come to share them.</p>' +
-    '<h3>Watching</h3><p>Drag to move around. Pinch or double-tap to zoom. Tap a person, or one of the cards at the bottom, to open their mind. Press and hold a person to give them a pat. Tap anything else to see what it is. ⌖ finds them again. Tap a message at the top to go to whoever it is about.</p><p><b>If you are not sure what to do:</b> set it to 10×, open someone\'s <b>Mind</b>, and see what they are dreaming of. Then give them a gift that might help.</p>' +
+    '<h3>Watching</h3><p>Drag to move around. Pinch or double-tap to zoom. Tap a person, or one of the cards at the bottom, to open their mind. Press and hold a person to give them a pat. Tap anything else to see what it is. ⌖ finds them again. Tap a message at the top to go to whoever it is about. A bar over someone shows how far along their work is: gold for building, green for everything else. Big moments are kept in the <b>Photo album</b>, in the menu.</p><p><b>If you are not sure what to do:</b> set it to 10×, open someone\'s <b>Mind</b>, and see what they are dreaming of. Then give them a gift that might help.</p>' +
     '<h3>The world</h3><p>The island is one small place on a whole round world. Tap 🌍 to see it from far away: drag to turn it, and tap anywhere they have been to look there. Cloud covers what nobody has seen. They have to work out how to cross the water themselves, and that can take them a few seasons. After that, where they go is up to them.</p><h3>Their minds</h3><p><b>Mind</b> shows what they want right now and the plan they have made, and what else they were weighing up. <b>Thoughts</b> is their inner voice. <b>Memory</b> is what they will keep. <b>Knows</b> is everything they can make. <b>Words</b> is their language. <b>Bond</b> is how they feel about each other. <b>Brain</b> is a picture of the whole mind at work.</p><p>Each of them usually has a dream: one far-off thing they work toward for days. You can see it under <b>Mind</b>. Whispering the right things to them can help.</p>' +
-    '<h3>The sky</h3><p>You are the sky. Tap ✦ to drop a gift, whisper an idea, send rain or sunshine, a warm wind, a rainbow, a falling star, or lightning. Each power needs time to come back. If they come to believe in you, they may start to leave you gifts too.' + ' You can also speak to them: tap a person, then Speak.' + '</p>' +
-    '<h3>Time</h3><p>A day lasts six minutes at 1×. Use 10× or 30× to let seasons pass. When they are both asleep and you are not doing anything, the night goes by quickly. Tap anywhere to slow it down. Their world only moves while the game is open. Close it and time stops until you come back.</p>');
+    '<h3>The sky</h3><p>You are the sky. Tap ✦ to drop a gift, whisper an idea, send rain or sunshine, a warm wind, a rainbow, a falling star, or lightning. Each power needs time to come back. The top of that page suggests what might help right now, and ✦ glows when one of them is in trouble. If they come to believe in you, they may start to leave you gifts too.' + ' You can also speak to them: tap a person, then Speak.' + '</p>' +
+    '<h3>Time</h3><p>A day lasts six minutes at 1×. Use 10× or 30× to let seasons pass. When they are both asleep and you are not doing anything, the night goes by quickly. Tap anywhere to slow it down. If something big happens while time is fast, it slows for a few seconds so you can see it. Their world only moves while the game is open. Close it and time stops until you come back.</p>');
 };
 U.m_settings = function () {
-  U.overlay('Settings', '<div class="menuList"><button id="subBtn">Subtitles under their words: ' + (R.subs ? 'on' : 'off') + '<small>Show what their words mean</small></button><button id="camBtn">Camera follows big moments: ' + (R.autoCam ? 'on' : 'off') + '<small>When something happens, the view goes to whoever did it</small></button><button id="nightB">Quick nights: ' + (K.Main.nights ? 'on' : 'off') + '<small>Time speeds up while they both sleep and you are not doing anything</small></button><button id="sndB">Sound: ' + (K.Snd.on ? 'on' : 'off') + '<small>Sea, birds, fire, and their little voices</small></button><button id="hintB">Show the tips again<small>The first-time hints</small></button><button id="newBtn">Start a new island<small>A different island and two new people</small></button></div><div id="confirmNew"></div>');
+  U.overlay('Settings', '<div class="menuList"><button id="subBtn">Subtitles under their words: ' + (R.subs ? 'on' : 'off') + '<small>Show what their words mean</small></button><button id="camBtn">Camera follows big moments: ' + (R.autoCam ? 'on' : 'off') + '<small>When something happens, the view goes to whoever did it</small></button><button id="nightB">Quick nights: ' + (K.Main.nights ? 'on' : 'off') + '<small>Time speeds up while they both sleep and you are not doing anything</small></button><button id="slowB">Slow down for big moments: ' + (K.Show.slow ? 'on' : 'off') + '<small>Drops to 1× for a few seconds, so you never miss one</small></button><button id="barsB">Progress bars: ' + (K.Show.bars ? 'on' : 'off') + '<small>Shows how far along their work is</small></button><button id="sndB">Sound: ' + (K.Snd.on ? 'on' : 'off') + '<small>Sea, birds, fire, and their little voices</small></button><button id="hintB">Show the tips again<small>The first-time hints</small></button><button id="newBtn">Start a new island<small>A different island and two new people</small></button></div><div id="confirmNew"></div>');
   if (K.Main.prevSave()) { $('newBtn').insertAdjacentHTML('afterend', '<button id="prevBtn">Go back to my last island<small>Swaps with this one. Both are kept</small></button>'); $('prevBtn').onclick = function () { U.closeOverlay(); K.Main.swapBack(); }; }
   $('subBtn').onclick = function () { R.subs = !R.subs; try { localStorage.setItem('kith.subs', R.subs ? '1' : '0'); } catch (e) { } U.m_settings(); };
   $('camBtn').onclick = function () { R.autoCam = !R.autoCam; try { localStorage.setItem('kith.autocam', R.autoCam ? '1' : '0'); } catch (e) { } U.m_settings(); };
   $('nightB').onclick = function () { K.Main.nights = !K.Main.nights; try { localStorage.setItem('kith.nights', K.Main.nights ? '1' : '0'); } catch (e) { } U.m_settings(); };
+  $('slowB').onclick = function () { K.Show.toggle('slow'); U.m_settings(); }; $('barsB').onclick = function () { K.Show.toggle('bars'); U.m_settings(); };
   $('sndB').onclick = function () { K.Snd.set(!K.Snd.on); U.m_settings(); };
   $('hintB').onclick = function () { try { localStorage.removeItem('kith.hints'); } catch (e) { } U.closeOverlay(); K.Hints.show(); };
   $('newBtn').onclick = function () {

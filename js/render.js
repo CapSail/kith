@@ -620,6 +620,7 @@ R.draw = function (W, cv, alpha) {
       if (tt === 1 && K.nearLand(W, WX(tx), ty, 1) && Math.sin(ph * 1.3) > 0.6) { c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(tx * TS + (ox + 5) % 14, ty * TS + (oy + 6) % 14, 2, 1); c.fillStyle = 'rgba(255,255,255,0.16)'; }
     }
   }
+  if (K.Show) K.Show.under(W, c, tms);
   // collect drawables, sorted by depth
   var list = [];
   for (ty = y0; ty <= y1; ty++) for (tx = x0; tx <= x1; tx++) {
@@ -633,6 +634,7 @@ R.draw = function (W, cv, alpha) {
   W.structs.forEach(function (st) { var sx = R.wx(st.sx != null ? st.sx : st.x), sy = st.sy != null ? st.sy : st.y; if (sx >= x0 - 1 && sx <= x1 + 1 && sy >= y0 - 1 && sy <= y1 + 1) list.push({ y: sy + (st.type === 'work' && st.w === 'ring' ? -0.6 : st.type === 'bed' || st.type === 'snare' ? 0.3 : 0.85), k: 's', s: st, x: sx, ty: sy + (st.type === 'work' && st.w === 'ring' ? 1 : 0) }); });
   W.animals.forEach(function (an) { an.vx = R.wx(an.x); if (an.vx >= x0 && an.vx <= x1 && an.y >= y0 && an.y <= y1) list.push({ y: an.y + (an.k === 'fish' ? -1 : 0.8), k: 'a', a: an }); });
   W.agents.forEach(function (a) { list.push({ y: a.y + 0.95, k: 'p', p: a }); });
+  if (K.Show) W.agents.forEach(function (a) { var b = K.Show.rising(a); if (b && b.sp) list.push({ y: b.y + 0.84, k: 'b', b: b, x: R.wx(b.x) }); });
   list.sort(function (p, q) { return p.y - q.y; });
   // shadows first, so they lie on the ground and never on top of anything
   var sunN = K.sunOf(W.t), shA = 0.3 * sunN * (W.weather.k === 'clear' ? 1 : W.weather.k === 'cloudy' ? 0.45 : 0.25), lean = K.clamp((K.hourOf(W.t) - 12.5) / 6, -1, 1), snowAt = function (x, y) { return W.ter[y * W.w + WX(x)] !== 2 && sAt(WX(x), y) === 3; };
@@ -693,6 +695,7 @@ R.draw = function (W, cv, alpha) {
       if (st.type === 'decor' && st.item) c.drawImage(R.icon(st.item.id, 16), d.x * TS + 3, d.ty * TS + 1, 10, 10);
       if (st.inv && st.type === 'shrine' && st.inv.length) c.drawImage(R.icon(st.inv[st.inv.length - 1].id, 16), d.x * TS + 9, d.ty * TS + 8, 7, 7);
       if (st.type === 'chime' && W.weather.k !== 'clear') { var sway = Math.sin(tms / 200) * 1.5; c.fillStyle = '#f3d9cb'; c.fillRect(d.x * TS + 4 + sway, d.ty * TS + 7, 1, 1); }
+    } else if (d.k === 'b') { K.Show.drawRising(c, d);
     } else if (d.k === 'a') {
       var an = d.a, ax = an.vx * TS + 8, ay = an.y * TS + 12;
       if (an.k === 'rabbit') { var hop = Math.abs(Math.sin(tms / 120 + an.id)) * (K.dist(an.x, an.y, an.tx, an.ty) > 0.1 ? 2 : 0); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(ax - 3, ay, 6, 1); R.p(c, ax - 3, ay - 4 - hop, 5, 3, s === 3 ? '#f0f0f0' : '#b09070'); R.p(c, ax + 1, ay - 6 - hop, 2, 2, s === 3 ? '#f0f0f0' : '#b09070'); R.p(c, ax + 1, ay - 8 - hop, 1, 2, '#d8b8a0'); R.p(c, ax - 3, ay - 4 - hop, 1, 1, '#fff'); if (an.tame != null) { R.p(c, ax + 1, ay - 4 - hop, 2, 1, an.tame ? '#ff8fb0' : '#5fb5e0'); if (z >= 2.6 && W.agents[an.tame] && K.dist(an.x, an.y, W.agents[an.tame].x, W.agents[an.tame].y) > 1.2) { c.font = '4px "Pixelify Sans", monospace'; c.textAlign = 'center'; c.fillStyle = 'rgba(255,248,230,.8)'; c.fillText(an.nm, ax, ay + 5); c.textAlign = 'left'; } } }
@@ -705,6 +708,7 @@ R.draw = function (W, cv, alpha) {
       R.drawPerson(c, a, R.wx(a.x) * TS + 8, a.y * TS + 15, tms);
     }
   });
+  if (K.Show) K.Show.over(W, c, tms, { x0: x0, y0: y0, x1: x1, y1: y1 });
   // flying birds by day
   if (K.sunOf(W.t) > 0.5 && W.weather.k !== 'storm') {
     for (var bi = 0; bi < 3; bi++) {
@@ -757,6 +761,7 @@ R.draw = function (W, cv, alpha) {
     for (var ly2 = Math.max(0, y0 - 4); ly2 <= Math.min(W.h - 1, y1 + 4); ly2++) for (var lx2 = x0 - 4; lx2 <= x1 + 4; lx2++) { var lj = ly2 * W.w + WX(lx2), ob = W.obj[lj], gl = W.ter[lj] === 20 ? 2.6 : ob && R.GLOW[ob.k]; if (gl) lights.push([lx2 + 0.5, ly2 + 0.6, gl]); }
     W.structs.forEach(function (st) { if (st.type === 'work' && st.lit) lights.push([st.x + 0.5, st.y - 2, 9 + Math.sin(tms / 160) * 0.3]); });
     if (W.answer && (Math.sin(tms / 1400) > -0.3)) { var fw = R.farLight(W); lights.push([fw.x, fw.y, 2.6]); }
+    if (K.Show) K.Show.windows(W, lights);
     lights.forEach(function (L) {
       var p = R.toScreen(L[0], L[1]), rad = L[2] * TS * z * dpr;
       var gr = o2.createRadialGradient(p.x * dpr, p.y * dpr, 0, p.x * dpr, p.y * dpr, rad);
@@ -807,6 +812,8 @@ R.draw = function (W, cv, alpha) {
   // tap ripples
   R.ripples = (R.ripples || []).filter(function (r) { return Date.now() - r.rt < 450; });
   R.ripples.forEach(function (r) { var age = (Date.now() - r.rt) / 450; c.strokeStyle = 'rgba(255,250,230,' + (0.7 * (1 - age)) + ')'; c.lineWidth = 2 * dpr; c.beginPath(); c.arc(r.x * dpr, r.y * dpr, (6 + age * 22) * dpr, 0, 7); c.stroke(); });
+  if (R.photo) return; // a picture for the album has no labels
+  if (K.Show) K.Show.drawBars(W, c, dpr, z);
   // names, emotes, thoughts and speech (speech is timed in real seconds so it reads at any speed)
   R.seen = R.seen || {};
   var now = Date.now();
@@ -827,17 +834,18 @@ R.draw = function (W, cv, alpha) {
       c.fillStyle = R.sel === a.idn ? '#ffd25c' : 'rgba(255,248,230,0.85)'; c.fillText(nm, p.x, ny);
       c.textAlign = 'left'; c.setTransform(1, 0, 0, 1, 0, 0);
     }
+    var up = K.Show && K.Show.hasBar(a, z) ? 3 * z + 5 : 0; // room for the bar over their head
     var showEm = a.emote || (mem.em && now - mem.emRt < 1500);
-    if (showEm) { var ek = (a.emote || mem.em).k; c.setTransform(dpr * Math.max(2, z * 0.8), 0, 0, dpr * Math.max(2, z * 0.8), p.x * dpr, (p.y - 4.5 * z) * dpr); R.drawEmote(c, ek, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0); }
+    if (showEm) { var ek = (a.emote || mem.em).k; c.setTransform(dpr * Math.max(2, z * 0.8), 0, 0, dpr * Math.max(2, z * 0.8), p.x * dpr, (p.y - 4.5 * z - up) * dpr); R.drawEmote(c, ek, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0); }
     var dur = mem.say && mem.say.long ? 9000 : 2800, ob0 = W.agents[1 - a.idn];
     if (mem.say && now - mem.sayRt < dur) {
-      var by = Math.max(96, p.y - 4 * z - 9), pb = R._bub; if (pb && pb.t === tms && pb.id !== a.idn && Math.abs(pb.x - p.x) < 170 && Math.abs(pb.y - by) < 46) by = pb.y - 46; // two talking at once: one above the other
+      var by = Math.max(96, p.y - 4 * z - 9 - up), pb = R._bub; if (pb && pb.t === tms && pb.id !== a.idn && Math.abs(pb.x - p.x) < 170 && Math.abs(pb.y - by) < 46) by = pb.y - 46; // two talking at once: one above the other
       R._bub = { t: tms, id: a.idn, x: p.x, y: by }; var oo = R.toScreen(ob0.x + 0.5, ob0.y); R.bubble(c, mem.say, p.x, by, dpr, { a: oo.x - 5 * z, b: oo.x + 5 * z, t: oo.y - 4 * z, u: oo.y + 14 * z });
     }
     else if ((R.sel === a.idn || R.follow === a.idn) && !a.asleep && !a.down && mem.th && now - mem.thRt < 3800 && W.t - mem.th.t < 400) {
       var o = W.agents[1 - a.idn], om = R.seen[o.idn] || {}, lift = 0;
       if (om.say && now - om.sayRt < (om.say.long ? 9000 : 2800) && Math.abs(o.x - a.x) < 6 && Math.abs(o.y - a.y) < 4) lift = 36;
-      R.cloud(c, mem.th.text, p.x, p.y - 4 * z - 12 - lift, dpr, mem.th.k);
+      R.cloud(c, mem.th.text, p.x, p.y - 4 * z - 12 - lift - up, dpr, mem.th.k);
     }
   });
 };

@@ -125,7 +125,12 @@ K.startStep = function (W, a) {
       var near = K.stationsNear(W, a.x, a.y, 1.8);
       if (r.st && near.indexOf(r.st) < 0) return K.planFail(W, a, 'station');
       var dur = Math.round(r.tm / (0.55 + 0.4 * a.traits.iq));
-      a.act = { k: 'craft', t: dur, total: dur, st: st, rid: r.id, use: plan };
+      var site = null;
+      if (r.out && r.out.s) { // look for the room before the work, not after it
+        if (K.builtNear(W, a, r.out.s)) return K.planFail(W, a, 'site', true);
+        site = K.roomFor(W, a, r.out.s); if (!site) return K.planFail(W, a, 'site', true);
+      }
+      a.act = { k: 'craft', t: dur, total: dur, st: st, rid: r.id, use: plan, site: site };
       return;
     }
     case 'try': {
@@ -524,6 +529,11 @@ K.finishGather = function (W, a, act) {
   if (src.tool) a.needs.energy -= 0.004;
 };
 
+K.builtNear = function (W, a, type) { return ['hut', 'cistern'].indexOf(type) >= 0 && K.structsOf(W, type).some(function (q) { return K.here(W, a, q, 40); }); };
+K.roomFor = function (W, a, type) {
+  var x = Math.round(a.x), y = Math.round(a.y);
+  return K.buildable(W, x, y, type) ? [x, y] : K.freeTileNear(W, x, y, 3, function (nx, ny) { return !K.buildable(W, nx, ny, type); });
+};
 K.finishCraft = function (W, a, act) {
   var r = K.RID[act.rid];
   var plan = K.pickInputs(W, a, r, act.st.ids);
@@ -533,10 +543,8 @@ K.finishCraft = function (W, a, act) {
   var ids = plan.map(function (it) { return it.id; });
   var site;
   if (r.out && r.out.s) {
-    if (['hut', 'cistern'].indexOf(r.out.s) >= 0 && K.structsOf(W, r.out.s).some(function (q) { return K.here(W, a, q, 40); })) return K.planFail(W, a, 'site', true);
-    var x = Math.round(a.x), y = Math.round(a.y);
-    site = K.buildable(W, x, y, r.out.s) ? [x, y] :
-      K.freeTileNear(W, x, y, 3, function (nx, ny) { return !K.buildable(W, nx, ny, r.out.s); });
+    if (K.builtNear(W, a, r.out.s)) return K.planFail(W, a, 'site', true);
+    site = act.site && K.buildable(W, act.site[0], act.site[1], r.out.s) ? act.site : K.roomFor(W, a, r.out.s);
     if (!site) return K.planFail(W, a, 'site', true);
   }
   var discovered = !a.recipes[r.id];

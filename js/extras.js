@@ -111,7 +111,9 @@ SKY.pickPerson = function (title, cb) {
 };
 SKY.open = function () {
   var W = K.W;
-  var h = '<p class="muted">You are the sky. They can\'t see you, but they notice what you do. If they start to believe in you, they may begin leaving you gifts.</p><div class="grid sky">';
+  var h = '<p class="muted">You are the sky. They can\'t see you, but they notice what you do. If they start to believe in you, they may begin leaving you gifts.</p>', tip = K.Show.hint(W); K.Show.sawSky = performance.now();
+  if (tip) h += '<button class="tip" id="skyTip"><b>Right now</b>' + K.esc(tip.text) + '</button>';
+  h += '<div class="grid sky">';
   h += SKY.POWERS.map(function (p) {
     var ok = SKY.ready(W, p), extra = p.id === 'gift' ? ' (' + W.gifts + ')' : '';
     return '<button class="pick" data-p="' + p.id + '"' + (ok && !(p.id === 'gift' && W.gifts <= 0) ? '' : ' disabled') + '><span class="em">' + p.icon + '</span><b>' + p.name + extra + '</b><small>' + (ok ? p.note : 'ready in ' + SKY.left(W, p)) + '</small></button>';
@@ -119,6 +121,7 @@ SKY.open = function () {
   h += '<p style="margin-top:12px"><button class="btn" id="skySpeak" style="width:100%">🗣 Speak to them</button></p>';
   K.UI.overlay('The sky', h);
   $('ovBody').querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { SKY.use(b.dataset.p); }; });
+  if (tip) $('skyTip').onclick = function () { SKY.use(tip.id); };
   if ($('skySpeak')) $('skySpeak').onclick = function () { SKY.pickPerson('Speak to whom?', function (a) { K.UI.talkBox(a); }); };
 };
 

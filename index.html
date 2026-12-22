@@ -147,6 +147,10 @@ textarea,input[type=text]{width:100%;font:16px Nunito;background:#0a2228;color:v
 .chips.say button{background:#0d2d35;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--ink)}
 #nightPill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:4;pointer-events:none;white-space:nowrap;background:rgba(13,45,53,.88);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;color:var(--dim)}
 #nightPill[hidden]{display:none}
+.wk{height:3px;border-radius:2px;margin-top:3px;overflow:hidden}.wk.on{background:#0a2228}.wk i{display:block;height:100%;width:0;background:#9be28a;border-radius:2px}
+.wk.big i{background:var(--gold)}
+.tip{display:block;width:100%;text-align:left;background:rgba(255,210,92,.12);border:1px solid var(--gold);border-radius:12px;padding:10px 12px;margin:0 0 10px;color:inherit;font:inherit;line-height:1.35}.tip b{display:block;color:var(--gold);font-size:12px}
+.album{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.album button{padding:6px;text-align:left;background:#0d2d35;border:1px solid var(--line);border-radius:12px;color:inherit;font:inherit;display:flex;flex-direction:column;gap:3px}.album img{width:100%;aspect-ratio:10/7;border-radius:8px;image-rendering:pixelated}.album small{color:var(--dim);font-size:11.5px;line-height:1.25}.album b{font-size:12.5px}
 .guide{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
 .gi{background:#0d2d35;border:1px solid var(--line);border-radius:12px;padding:8px 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:84px}
 .gi img{width:30px;height:30px;object-fit:contain;image-rendering:pixelated}
@@ -233,6 +237,7 @@ textarea,input[type=text]{width:100%;font:16px Nunito;background:#0a2228;color:v
 <script src="js/atlas.js"></script>
 <script src="js/brain.js"></script>
 <script src="js/extras.js"></script>
+<script src="js/show.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
