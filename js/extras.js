@@ -6,7 +6,7 @@ var SKY = K.Sky = {};
 SKY.POWERS = [
   { id: 'gift', name: 'A gift', icon: '🎁', note: 'Drop something for them', cd: 0 },
   { id: 'whisper', name: 'Whisper', icon: '💭', note: 'Put an idea in a head', cd: 0 },
-  { id: 'rain', name: 'Rain', icon: '🌧', note: 'Water the island', cd: 0.4 },
+  { id: 'rain', name: 'Rain', icon: '🌧', note: 'Water the plants', cd: 0.4 },
   { id: 'sun', name: 'Sunshine', icon: '☀️', note: 'Clear the sky', cd: 0.4 },
   { id: 'warm', name: 'Warm wind', icon: '🍃', note: 'Warm them through', cd: 0.5 },
   { id: 'rainbow', name: 'Rainbow', icon: '🌈', note: 'Something beautiful (day)', cd: 1 },
@@ -45,11 +45,11 @@ SKY.use = function (id) {
   } else if (id === 'rainbow') {
     if (night) { K.UI.toast('Rainbows need daylight.', 'sky'); return; }
     W.rainbow = W.t;
-    K.log(W, 'A rainbow arches over the island.', 'sky');
+    K.log(W, 'A rainbow arches over them.', 'sky');
     aw.forEach(function (a) {
       SKY.react(W, a, 'wonder', 0.7, K.pick(['Colours! Across the whole sky!', 'Look at it... every colour at once.', 'The sky made a bridge of colours.']), 'spark');
       K.feel(a, 'joy', 0.4);
-      K.remember(W, a, 'sky', 'A bow of every colour stood over the island.', 0.8, 0.8, { subj: 'the rainbow', core: a.sky.b > 0.3 ? 1 : 0 });
+      K.remember(W, a, 'sky', 'A bow of every colour stood over us.', 0.8, 0.8, { subj: 'the rainbow', core: a.sky.b > 0.3 ? 1 : 0 });
     });
     SKY.together(W, aw, 'We stood and watched the colours together.');
   } else if (id === 'star') {

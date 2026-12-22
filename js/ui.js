@@ -113,9 +113,9 @@ U.tab_mind = function (W, a) {
   h += '<p class="th last" style="margin-top:10px"><span>' + K.esc(last ? last.text : 'Quiet so far.') + '</span><small>' + (last ? K.agoText(W.t - last.t) : '') + '</small></p>';
   if (a.amb) {
     var wk = a.amb.work && K.workOf(W), fr = wk ? K.workFrac(wk) : a.amb.work ? 1 : 1 - (a.amb.left == null ? a.amb.n0 || 1 : a.amb.left) / (a.amb.n0 || 1);
-    var nx = wk ? Object.keys(K.WORKS[wk.w].need).map(function (k) { return (wk.got[k] || 0) + ' of ' + K.WORKS[wk.w].need[k] + ' ' + K.iname(k) + 's'; }).join(', ') : a.amb.seek ? 'Something is missing. Still looking for it.' : a.amb.next ? 'There is something to work out first.' : a.recipes[a.amb.rid] ? 'Knows how now. Gathering what it takes.' : '';
+    var nx = wk ? Object.keys(K.WORKS[wk.w].need).map(function (k) { return (wk.got[k] || 0) + ' of ' + K.WORKS[wk.w].need[k] + ' ' + K.iname(k) + 's'; }).join(', ') : a.amb.seek ? 'Something is missing. Still looking for it.' : a.amb.try ? 'Has a hunch, and wants to try it.' : a.amb.next ? 'There is something to work out first.' : a.recipes[a.amb.rid] ? 'Knows how now. Gathering what it takes.' : '';
     h += '<h3>' + (a.amb.work ? 'Building together' : 'Dreaming of') + '</h3><div class="now amb"><b class="one">' + K.esc(K.cap(K.ambText(W, a))) + '</b><span class="ab"><i style="width:' + Math.round(4 + K.clamp(fr, 0, 1) * 96) + '%"></i></span><span class="muted one">' + (K.esc(nx) || '&nbsp;') + '</span></div>';
-  }
+  } else h += '<h3>Dreaming of</h3><div class="now amb"><b class="one">Nothing just now</b><span class="ab"></span><span class="muted one">A new dream will come to them.</span></div>';
   h += '<h3>Weighing up</h3>';
   var mx = Math.max.apply(null, a.delib.map(function (d) { return d.u; }).concat([1]));
   var dl = a.delib.slice(0, 6); h += dl.map(function (d) { return U.bar(K.esc(U.GOALS[d.g] || d.g), d.u / mx, d.g === (a.goal && a.goal.g) ? '#ffd25c' : '#4f8f8f', d.u.toFixed(1)); }).join('') + '<div class="row nil"><span>-</span></div>'.repeat(6 - dl.length);
@@ -162,8 +162,9 @@ U.tab_knows = function (W, a) {
     var r = K.RID[e[0]], out = r ? K.recipeOutIds(r)[0] : null;
     var nm = e[0] === 'plant' ? 'planting seeds' : K.recipeName(e[0]);
     var ins = r ? r.in.map(function (x) { return (x.n > 1 ? x.n + '× ' : '') + K.specName(x.t); }).concat(r.tool.map(function (t) { return 'using ' + K.specName(t); })).join(', ') + (r.st ? ' at a ' + r.st : '') : '';
-    var img = out ? '<img alt="" src="' + R.iconURL(out) + '">' : '<span></span>';
-    return '<div class="rec">' + img + '<div>' + K.esc(K.cap(nm)) + '<small>' + K.esc(ins) + ' · ' + how[e[1].by] + (e[1].gen ? '' : ' · only with what they first used') + '</small></div></div>';
+    var sp = !out && r && r.out && r.out.s ? R.structSprite({ type: r.out.s, got: {} }) : null;
+    var img = out ? '<img alt="" src="' + R.iconURL(out) + '">' : sp ? '<img alt="" style="object-fit:contain" src="' + sp.toDataURL() + '">' : e[0] === 'plant' ? '<img alt="" src="' + R.iconURL('seeds') + '">' : '<span></span>';
+    return '<div class="rec">' + img + '<div>' + K.esc(K.cap(nm)) + '<small>' + K.esc(ins) + ' · ' + how[e[1].by] + (e[1].gen ? '' : ' · knows just one way so far') + '</small></div></div>';
   }).join('') || '<p class="muted">Nothing yet. Their hands are still learning.</p>';
   var items = Object.keys(a.known.items);
   h += '<h3>Things they have held (' + items.length + ')</h3><div class="chips">' + items.map(function (id) {
@@ -225,7 +226,7 @@ U.GIFTS = ['flint', 'stick', 'stone', 'grass', 'reed', 'vine', 'clay', 'shell', 
 U.giftPicker = function () {
   var W = K.W;
   if (W.gifts <= 0) { U.overlay('No gifts left', '<p class="muted">The sky has given all it can for now. A new gift gathers each morning.</p>'); return; }
-  U.overlay('A gift from the sky', '<p class="muted">You have ' + W.gifts + '. Choose something, then tap the island where it should fall. They will see it land, and wonder.</p><div class="grid">' +
+  U.overlay('A gift from the sky', '<p class="muted">You have ' + W.gifts + '. Choose something, then tap the ground where it should fall. They will see it land, and wonder.</p><div class="grid">' +
     U.GIFTS.map(function (id) { return '<button class="pick" data-id="' + id + '"><img alt="" src="' + R.iconURL(id) + '">' + K.esc(K.ITEMS[id].name) + '</button>'; }).join('') + '</div>');
   $('ovBody').querySelectorAll('.pick').forEach(function (b) { b.onclick = function () { U.closeOverlay(); U.closeSheet(); U.mode = { k: 'gift', id: b.dataset.id }; $('bannerText').textContent = 'Tap where the ' + K.ITEMS[b.dataset.id].name + ' should fall'; $('banner').hidden = false; }; });
 };
@@ -279,9 +280,9 @@ U.menu = function () {
     '<button data-m="world">🌍 The world<small>Turn the globe. See where they have been</small></button>' +
     '<button data-m="photo">📷 Take a picture<small>Save this moment</small></button>' +
     '<button data-m="guide">📖 Field guide<small>Creatures, food, things built, places. Fills in as they find them</small></button>' +
-    '<button data-m="story">The story so far<small>Everything that has happened on the island</small></button>' +
+    '<button data-m="story">The story so far<small>Everything that has happened to them</small></button>' +
     '<button data-m="book">Discoveries<small>What they have worked out, and who knows it</small></button>' +
-    '<button data-m="island">The island<small>Day, season, words, things built</small></button>' +
+    '<button data-m="island">Their life<small>Day, season, words, things built</small></button>' +
     K.GetApp.menuEntry() +
     '<button data-m="how">How to play<small>What you can do here</small></button>' +
     '<button data-m="settings">Settings<small>Subtitles, a new island</small></button></div>');
@@ -381,13 +382,13 @@ U.m_island = function () {
   var counts = {}; W.structs.forEach(function (s) { if (s.type !== 'work') counts[s.type] = (counts[s.type] || 0) + 1; });
   var h = '<div class="now">Day ' + K.dayOf(W.t) + ', year ' + K.yearOf(W.t) + '. ' + K.cap(K.SEASONS[K.seasonOf(W.t)]) + ', ' + W.weather.k + ', ' + Math.round(K.tempAt(W, W.agents[0].y)) + '°.</div>';
   h += '<h3>Their language</h3><p>' + shared + ' shared words.</p>';
-  h += '<h3>Things built</h3><p>' + (Object.keys(counts).map(function (k) { return counts[k] + ' ' + K.STRUCTS[k].name + (counts[k] > 1 ? 's' : ''); }).join(', ') || 'Nothing yet.') + '</p>';
+  h += '<h3>Things built</h3><p>' + (Object.keys(counts).map(function (k) { return counts[k] + ' ' + (counts[k] > 1 ? K.STRUCTS[k].name.replace(/ch$/, 'che') + 's' : K.STRUCTS[k].name); }).join(', ') || 'Nothing yet.') + '</p>';
   var works = W.structs.filter(function (s) { return s.type === 'work'; });
   if (works.length) h += '<h3>Great works</h3>' + works.map(function (s) { return '<div class="now amb" style="margin-bottom:6px"><b>' + K.esc(K.cap(K.WORKS[s.w].name)) + '</b>' + (s.done ? ' <span class="muted">finished on day ' + K.dayOf(s.done) + (s.of ? ', in memory of ' + K.esc(s.of) : '') + '</span>' : '<span class="ab"><i style="width:' + Math.round(4 + K.workFrac(s) * 96) + '%"></i></span>') + '</div>'; }).join('');
   if ((W.stars || []).length) h += '<h3>Shapes in their stars</h3><p>' + K.esc(K.cap(K.listText(W.stars.map(function (s) { return s.n; })))) + '.</p>';
   if (W.skim) h += '<h3>Best stone skip</h3><p>' + W.skim.n + ' skips, by ' + K.esc(K.nameOf(W, W.agents[W.skim.by])) + ' on day ' + K.dayOf(W.skim.t) + '.</p>';
   h += '<h3>Gifts the sky can give</h3><p>' + W.gifts + ' now. One more gathers each morning, up to five.</p>';
-  U.overlay('The island', h);
+  U.overlay('Their life', h);
 };
 U.m_how = function () {
   U.overlay('How to play', '<p>This is not a game you win. Two people live here, and they think for themselves. Each one has needs, moods, memories, dreams, plans and a personality. They learn by trying things, by watching each other, and by talking. They start with no words, so they make up words and slowly come to share them.</p>' +

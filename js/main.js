@@ -111,7 +111,7 @@ M.awayReport = function (a) {
   var span = hrs >= 1 ? Math.round(hrs) + ' hour' + (Math.round(hrs) === 1 ? '' : 's') : Math.round(a.secs / 60) + ' minutes';
   var big = a.logs.filter(function (e) { return e.kind !== 'note'; }).slice(-14);
   var gameDays = (a.ran / K.DAY);
-  var h = '<p class="muted">You were gone ' + span + '. ' + (gameDays >= 0.1 ? 'About ' + (gameDays < 1 ? 'part of a day' : Math.round(gameDays * 10) / 10 + ' days') + ' passed on the island.' : '') + '</p>';
+  var h = '<p class="muted">You were gone ' + span + '. ' + (gameDays >= 0.1 ? 'About ' + (gameDays < 1 ? 'part of a day' : Math.round(gameDays * 10) / 10 + ' days') + ' passed for them.' : '') + '</p>';
   h += big.length ? big.map(function (e) { return '<div class="log ' + e.kind + '">' + K.esc(e.text) + '<small>Day ' + K.dayOf(e.t) + ', ' + K.fmtTime(e.t) + '</small></div>'; }).join('') : '<p>Nothing big happened. They carried on with their lives.</p>';
   K.UI.overlay('While you were away', h);
 };
@@ -149,7 +149,7 @@ M.frame = function (ts) {
     $('day').textContent = 'Day ' + K.dayOf(W.t);
     var wx = W.weather.k === 'clear' ? '' : ' · ' + W.weather.k;
     var narrow = window.innerWidth < 520, wy = W.agents[R.follow || 0].y, tmp = Math.round(K.tempAt(W, wy)), sea = K.cap(K.SEASONS[K.seasonAt(W, wy)]);
-    $('tinfo').textContent = narrow ? K.fmtTime(W.t) + ' · ' + tmp + '°' : sea + ' · ' + K.fmtTime(W.t) + wx + ' · ' + tmp + '°';
+    $('tinfo').textContent = narrow ? K.fmtTime(W.t).replace(' ', '') + ' · ' + tmp + '°' : sea + ' · ' + K.fmtTime(W.t) + wx + ' · ' + tmp + '°';
     $('day').textContent = narrow ? { Spring: '🌸', Summer: '☀️', Autumn: '🍂', Winter: '❄️' }[sea] + ' Day ' + K.dayOf(W.t) : 'Day ' + K.dayOf(W.t);
     K.UI.renderCards();
     if (K.UI.open != null) K.UI.renderSheet();

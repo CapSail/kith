@@ -645,7 +645,7 @@ R.draw = function (W, cv, alpha) {
     var showEm = a.emote || (mem.em && now - mem.emRt < 1500);
     if (showEm) { var ek = (a.emote || mem.em).k; c.setTransform(dpr * Math.max(2, z * 0.8), 0, 0, dpr * Math.max(2, z * 0.8), p.x * dpr, (p.y - 18 * z) * dpr); R.drawEmote(c, ek, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0); }
     var dur = mem.say && mem.say.long ? 9000 : 2800;
-    if (mem.say && now - mem.sayRt < dur) R.bubble(c, mem.say, p.x, p.y - 16 * z - 18, dpr);
+    if (mem.say && now - mem.sayRt < dur) R.bubble(c, mem.say, p.x, p.y - 16 * z - 18 - (a.idn && W.agents[0] && Math.abs(W.agents[0].x - a.x) < 3 && Math.abs(W.agents[0].y - a.y) < 2 && R.seen[0] && R.seen[0].say && now - R.seen[0].sayRt < dur ? 46 : 0), dpr);
     else if ((R.sel === a.idn || R.follow === a.idn) && !a.asleep && !a.down && mem.th && now - mem.thRt < 3800 && W.t - mem.th.t < 400) {
       var o = W.agents[1 - a.idn], om = R.seen[o.idn] || {}, lift = 0;
       if (om.say && now - om.sayRt < (om.say.long ? 9000 : 2800) && Math.abs(o.x - a.x) < 6 && Math.abs(o.y - a.y) < 4) lift = 36;

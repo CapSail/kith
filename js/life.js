@@ -263,7 +263,7 @@ K.lifeWorld = function (W) {
   // a year
   if (day > 1 && (day - 1) % (K.SEASON_DAYS * 4) === 0 && W.yearDone !== day && h > 9) {
     W.yearDone = day; var y2 = K.yearOf(t) - 1;
-    K.log(W, y2 === 1 ? 'A whole year since they woke on the grass. The light is the same as that first morning, and they both notice.' : y2 + ' years on the island.', 'hope');
+    K.log(W, y2 === 1 ? 'A whole year since they woke on the grass. The light is the same as that first morning, and they both notice.' : y2 + ' years since they woke on the grass.', 'hope');
     W.agents.forEach(function (a) { if (a.down) return; K.feel(a, 'wonder', 0.3); K.feel(a, 'love', 0.2); K.think(a, 'year'); K.remember(W, a, 'year', y2 === 1 ? 'The seasons came all the way round. We have been here one whole year.' : 'Year ' + (y2 + 1) + ' begins, and we are still here.', 0.8, 0.9, { core: 1, subj: 'the year coming round' }); a.cool.l_story = 0; });
   }
   // the edges wear smooth: closeness needs tending, and anger cools

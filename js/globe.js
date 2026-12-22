@@ -32,6 +32,26 @@ K.isHome = function (W, a) { return K.landAt(W, a.x, a.y) === W.homeLand; };
 K.landOf = function (W, id) { return W.lands[id]; };
 K.gdx = function (W, x1, x2) { var d = x2 - x1; if (d > W.w / 2) d -= W.w; if (d < -W.w / 2) d += W.w; return d; }; // the short way round
 K.gdist = function (W, x1, y1, x2, y2) { return Math.hypot(K.gdx(W, x1, x2), y2 - y1); };
+// the way by water: round the capes, never over the land. Points as x,y pairs; x runs on past the seam
+K.seaWay = function (W, fx, fy, tx, ty) {
+  var w = W.w, h = W.h, N = w * h, L = W.land, dist = new Int32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), B = [], s = fy * w + fx, g = ty * w + tx, left = 1;
+  var dry = function (x, y) { x = (x + w) % w; return y < 0 || y >= h || L[y * w + x] > 0 && !K.isSea(W, x, y); };
+  for (var b = 0; b < 128; b++) B.push([]);
+  dist[s] = 0; B[0].push(s);
+  for (var d = 0; left > 0; d++) { var q = B[d & 127]; while (q.length) { var i = q.pop(); left--; if (dist[i] !== d) continue; if (i === g) { left = 0; break; }
+    var x = i % w, y = (i / w) | 0;
+    for (var a = -1; a < 2; a++) for (var c = -1; c < 2; c++) { if (!a && !c) continue; var ny = y + a; if (ny < 0 || ny >= h) continue; var nx = (x + c + w) % w, j = ny * w + nx;
+      var k = (a && c ? 7 : 5) + (j !== g && dry(nx, ny) ? 90 : dry(nx + 1, ny) || dry(nx - 1, ny) || dry(nx, ny + 1) || dry(nx, ny - 1) ? 4 : 0);
+      if (d + k < dist[j]) { dist[j] = d + k; from[j] = i; B[(d + k) & 127].push(j); left++; } } } }
+  if (from[g] < 0) return [fx, fy, fx + K.gdx(W, fx, tx), ty];
+  var p = [], e = g; while (e >= 0) { p.push([e % w, (e / w) | 0]); e = from[e]; } p.reverse();
+  for (var n = 1; n < p.length; n++) p[n][0] = p[n - 1][0] + K.gdx(W, p[n - 1][0], p[n][0]);
+  var clear = function (u, v) { var m = Math.ceil(Math.hypot(v[0] - u[0], v[1] - u[1]) * 2); for (var z = 1; z < m; z++) { var X = Math.round(u[0] + (v[0] - u[0]) * z / m), Y = Math.round(u[1] + (v[1] - u[1]) * z / m); if (dry((X + w * 2) % w, Y)) return false; } return true; };
+  var out = [p[0][0], p[0][1]], at = 0; while (at < p.length - 1) { var to = at + 1; for (var t = Math.min(p.length - 1, at + 60); t > to; t--) if (clear(p[at], p[t])) { to = t; break; } out.push(p[to][0], p[to][1]); at = to; }
+  return out;
+};
+K.wayLen = function (p) { var s = 0; for (var i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; };
+K.wayAt = function (p, f) { var left = f * K.wayLen(p); for (var i = 2; i < p.length; i += 2) { var d = Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); if (left <= d || i >= p.length - 2) { var u = d ? Math.min(1, left / d) : 1; return [K.lerp(p[i - 2], p[i], u), K.lerp(p[i - 1], p[i + 1], u), p[i] - p[i - 2]]; } left -= d; } return [p[0], p[1], 1]; };
 K.terChanged = function (W, i) { var c = (((i / W.w) | 0) >> 4) * (W.w >> 4) + ((i % W.w) >> 4); W.chV[c] = (W.chV[c] || 0) + 1; };
 
 // ---- climate: warm middle, frozen ends. Home is the zero point.
