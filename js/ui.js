@@ -265,12 +265,14 @@ U.talkBox = function (a) {
   $('ovBody').querySelectorAll('[data-q]').forEach(function (b) { b.onclick = function () { $('talkIn').value = b.dataset.q; $('talkGo').click(); }; });
   $('talkGo').onclick = function () {
     var text = $('talkIn').value.trim(); if (!text) return;
-    $('talkGo').disabled = true; $('talkOut').innerHTML = '<p class="muted">Listening...</p>';
+    var go = $('talkGo'), out = $('talkOut'), box = $('talkIn'); // kept, in case the panel is closed before they answer
+    go.disabled = true; out.innerHTML = '<p class="muted">Listening...</p>';
     K.Talk.ask(W, a, text).then(function (r) {
-      $('talkGo').disabled = false;
-      $('talkOut').innerHTML = (r.words ? '<p style="font:700 18px Pixelify Sans;color:var(--moss)">' + K.esc(r.words) + '</p>' : '') + '<div class="quote">' + K.esc(r.reply) + '</div>';
-      $('talkIn').value = '';
-    }).catch(function (e) { $('talkGo').disabled = false; $('talkOut').innerHTML = '<p class="muted">' + K.esc(e && e.message || 'They could not hear you just now.') + '</p>'; });
+      go.disabled = false;
+      out.innerHTML = (r.words ? '<p style="font:700 18px Pixelify Sans;color:var(--moss)">' + K.esc(r.words) + '</p>' : '') + '<div class="quote">' + K.esc(r.reply) + '</div>';
+      box.value = '';
+      if (!out.isConnected || $('overlay').hidden) U.toast(K.nameOf(W, a) + ' heard you' + (r.words ? ': "' + r.words + '"' : '.'), 'sky', a.idn);
+    }).catch(function (e) { go.disabled = false; out.innerHTML = '<p class="muted">' + K.esc(e && e.message || 'They could not hear you just now.') + '</p>'; });
   };
 };
 
@@ -281,12 +283,12 @@ U.menu = function () {
     '<button data-m="world">🌍 The world<small>Turn the globe. See where they have been</small></button>' +
     '<button data-m="photo">📷 Take a picture<small>Save this moment</small></button>' +
     '<button data-m="guide">📖 Field guide<small>Creatures, food, things built, places. Fills in as they find them</small></button>' +
-    '<button data-m="story">The story so far<small>Everything that has happened to them</small></button>' +
-    '<button data-m="book">Discoveries<small>What they have worked out, and who knows it</small></button>' +
-    '<button data-m="island">Their life<small>Day, season, words, things built</small></button>' +
+    '<button data-m="story">📜 The story so far<small>Everything that has happened to them</small></button>' +
+    '<button data-m="book">💡 Discoveries<small>What they have worked out, and who knows it</small></button>' +
+    '<button data-m="island">🏡 Their life<small>Day, season, words, things built</small></button>' +
     K.GetApp.menuEntry() +
-    '<button data-m="how">How to play<small>What you can do here</small></button>' +
-    '<button data-m="settings">Settings<small>Subtitles, a new island</small></button></div>');
+    '<button data-m="how">❔ How to play<small>What you can do here</small></button>' +
+    '<button data-m="settings">⚙️ Settings<small>Subtitles, a new island</small></button></div>');
   $('ovBody').querySelectorAll('button').forEach(function (b) { b.onclick = function () { U['m_' + b.dataset.m](); }; });
 };
 U.m_guide = function () {
@@ -400,12 +402,13 @@ U.m_how = function () {
 };
 U.m_settings = function () {
   U.overlay('Settings', '<div class="menuList"><button id="subBtn">Subtitles under their words: ' + (R.subs ? 'on' : 'off') + '<small>Show what their words mean</small></button><button id="camBtn">Camera follows big moments: ' + (R.autoCam ? 'on' : 'off') + '<small>When something happens, the view goes to whoever did it</small></button><button id="sndB">Sound: ' + (K.Snd.on ? 'on' : 'off') + '<small>Sea, birds, fire, and their little voices</small></button><button id="hintB">Show the tips again<small>The first-time hints</small></button><button id="newBtn">Start a new island<small>A different island and two new people</small></button></div><div id="confirmNew"></div>');
+  if (K.Main.prevSave()) { $('newBtn').insertAdjacentHTML('afterend', '<button id="prevBtn">Go back to my last island<small>Swaps with this one. Both are kept</small></button>'); $('prevBtn').onclick = function () { U.closeOverlay(); K.Main.swapBack(); }; }
   $('subBtn').onclick = function () { R.subs = !R.subs; try { localStorage.setItem('kith.subs', R.subs ? '1' : '0'); } catch (e) { } U.m_settings(); };
   $('camBtn').onclick = function () { R.autoCam = !R.autoCam; try { localStorage.setItem('kith.autocam', R.autoCam ? '1' : '0'); } catch (e) { } U.m_settings(); };
   $('sndB').onclick = function () { K.Snd.set(!K.Snd.on); U.m_settings(); };
   $('hintB').onclick = function () { try { localStorage.removeItem('kith.hints'); } catch (e) { } U.closeOverlay(); K.Hints.show(); };
   $('newBtn').onclick = function () {
-    $('confirmNew').innerHTML = '<div class="now">This island and these two people will be gone for good. <p style="display:flex;gap:8px;margin:10px 0 0"><button class="btn main" id="yesNew">Yes, start over</button><button class="btn" id="noNew">Keep them</button></p></div>';
+    $('confirmNew').innerHTML = '<div class="now">A new island begins with two new people. This one is kept, and you can bring it back from here until you start another. <p style="display:flex;gap:8px;margin:10px 0 0"><button class="btn main" id="yesNew">Yes, start over</button><button class="btn" id="noNew">Keep them</button></p></div>';
     $('yesNew').onclick = function () { U.closeOverlay(); K.Main.newIsland(); };
     $('noNew').onclick = function () { $('confirmNew').innerHTML = ''; };
   };

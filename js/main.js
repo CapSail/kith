@@ -10,9 +10,11 @@ M.saveLocal = function () {
   var s = K.serialize(K.W);
   try {
     var old = localStorage.getItem(LS_KEY);
-    if (old && old.indexOf('"seed":' + (K.W.seed || 0) + ',') < 0 && old.length > 2000) localStorage.setItem(LS_KEY + '.prev', old); // a different island: keep the old one as a backup
+    if (old && old.indexOf('"seed":' + (K.W.seed || 0) + ',') < 0 && old.length > 2000) try { localStorage.setItem(LS_KEY + '.prev', old); } catch (e) { } // a different island: keep the old one as a backup
     localStorage.setItem(LS_KEY, s);
-  } catch (e) { }
+  } catch (e) { // the phone is out of room: the island being played matters more than the backup
+    try { localStorage.removeItem(LS_KEY + '.prev'); localStorage.setItem(LS_KEY, s); } catch (e2) { if (!M.warned) { M.warned = 1; K.UI.toast('This phone is out of room, so the island can\'t be saved right now.', 'danger'); } }
+  }
   return s;
 };
 M.packStr = async function (s) {
@@ -59,6 +61,7 @@ M.localSave = function () {
 // ---------- start
 M.start = function (W, away) {
   K.W = W;
+  K.UI.mode = null; $('banner').hidden = true; R.seen = {};
   $('intro').hidden = true;
   R.cam.x = W.agents[0].x + 0.5; R.cam.y = W.agents[0].y; R.cam.z = Math.max(2.5, Math.min(4, window.innerWidth / 130));
   M.started = true;
@@ -94,6 +97,7 @@ M.claim = function () {
   } catch (e) { }
 };
 M.newIsland = function () {
+  M.saveLocal(); // so the island being left behind is backed up as it is right now
   var seed = (Math.random() * 1e9) | 0;
   var W = K.newGame(seed); W.seed = seed;
   K.UI.closeSheet && K.UI.open != null && K.UI.closeSheet();
@@ -105,6 +109,20 @@ M.resume = function (str) {
   K.W = W;
   // The island only lives while the game is open: no catching up on time spent away.
   M.start(W, null);
+};
+// the island before this one, if there was one: swaps the two, so nothing is lost either way
+M.prevSave = function () { try { return localStorage.getItem(LS_KEY + '.prev'); } catch (e) { return null; } };
+M.swapBack = function () {
+  var s = M.prevSave(); if (!s) return;
+  var W; try { W = K.deserialize(s); } catch (e) { K.UI.toast('That island could not be opened.', 'danger'); return; }
+  M.saveLocal(); M.start(W, null); M.save();
+};
+// one bad moment in the simulation must never freeze the screen: let go of what they were doing and carry on
+M.stepSafe = function (W) {
+  try { K.step(W); } catch (e) {
+    M.trips = (M.trips || 0) + 1; if (M.trips < 4) console.warn('step', e && e.stack);
+    W.agents.forEach(function (a) { a.act = null; a.goal = null; a.path = null; a.plan = []; });
+  }
 };
 M.awayReport = function (a) {
   var hrs = a.secs / 3600;
@@ -129,7 +147,7 @@ M.frame = function (ts) {
     M.acc += dt * 10 * M.speed;
     var n = Math.floor(M.acc); M.acc -= n;
     var t0 = performance.now();
-    for (var i = 0; i < n; i++) { K.step(W); if (performance.now() - t0 > 24) { M.acc = 0; break; } }
+    for (var i = 0; i < n; i++) { M.stepSafe(W); if (performance.now() - t0 > 24) { M.acc = 0; break; } }
     if (n) M.dirty = true;
   }
   M.viewT = (M.viewT || 0) + dt;
@@ -194,7 +212,7 @@ M.input = function () {
     var ids = Object.keys(ptrs);
     if (ids.length >= 2 && pinch) {
       var a = ptrs[ids[0]], b = ptrs[ids[1]];
-      R.cam.z = K.clamp(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, 1.2, 8);
+      R.cam.z = K.clamp(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(20, pinch.d), 1.2, 8);
     } else if (start) {
       var dx = e.clientX - start.x, dy = e.clientY - start.y;
       if (Math.abs(dx) + Math.abs(dy) > 8) { moved = true; clearTimeout(M.holdT); clearInterval(M.holdT); }
@@ -211,7 +229,7 @@ M.input = function () {
     clearTimeout(M.holdT); clearInterval(M.holdT);
     if (!ids.length) {
       if (M.held) { M.held = false; start = null; return; }
-      if (start && !moved && Date.now() - start.t < 600) M.tap(e.clientX, e.clientY);
+      if (e.type !== 'pointercancel' && start && !moved && Date.now() - start.t < 600) M.tap(e.clientX, e.clientY);
       start = null;
     } else if (ids.length === 1) { var p = ptrs[ids[0]]; start = { x: p.x, y: p.y, cx: R.cam.x, cy: R.cam.y, t: 0 }; }
   };
@@ -236,11 +254,12 @@ M.input = function () {
   $('grab').addEventListener('pointerup', function (e) { if (g0 == null) return; var dy = e.clientY - g0; g0 = null; $('sheet').style.transform = ''; if (dy > 70) K.UI.closeSheet(); });
   $('grab').onclick = function () { };
   document.addEventListener('keydown', function (e) {
-    if (!K.W || /textarea|input/i.test(document.activeElement.tagName)) return;
-    if (e.key === ' ') { e.preventDefault(); M.setSpeed(M.speed ? 0 : 1); }
+    if (!K.W || !M.started || /textarea|input/i.test(document.activeElement.tagName)) { if (e.key === 'Escape' && M.started) K.UI.closeOverlay(); return; }
+    var onBtn = /button|^a$/i.test(document.activeElement.tagName);
+    if (e.key === ' ' && !onBtn) { e.preventDefault(); M.setSpeed(M.speed ? 0 : 1); }
     var sp = { '1': 1, '2': 3, '3': 10, '4': 30 }[e.key]; if (sp) M.setSpeed(sp);
-    if (e.key === 'Escape') { K.UI.closeOverlay(); K.UI.closeSheet(); }
-    if (e.key === 'Tab') { e.preventDefault(); var n = K.UI.open == null ? 0 : (K.UI.open + 1) % 2; K.UI.openSheet(n); R.follow = n; }
+    if (e.key === 'Escape') { if (!$('overlay').hidden) K.UI.closeOverlay(); else if (K.UI.mode) $('bannerX').click(); else K.UI.closeSheet(); }
+    if (e.key === 'Tab' && !onBtn && !e.shiftKey && $('overlay').hidden) { e.preventDefault(); var n = K.UI.open == null ? 0 : (K.UI.open + 1) % 2; K.UI.openSheet(n); R.follow = n; }
   });
 };
 M.personAt = function (sx, sy) {
@@ -451,7 +470,10 @@ M.boot = async function () {
     K.Snd.init();
     var best = M.localSave();
     if (M.cloud && (!best || M.cloud.at > best.at + 5000)) best = M.cloud;
-    try { M.resume(best.s); } catch (e) { console.error(e); K.UI.toast && K.UI.toast('That save could not be opened.', 'danger'); }
+    var tries = [best && best.s, M.cloud && M.cloud.s, M.prevSave()].filter(Boolean), ok = false;
+    for (var i = 0; i < tries.length && !ok; i++) try { M.resume(tries[i]); ok = true; } catch (e) { console.warn('save', e && e.message); K.W = null; M.started = false; }
+    if (!ok) { $('intro').hidden = false; $('continueBtn').textContent = 'That island could not be opened'; $('continueBtn').disabled = true; }
+    else if (i > 1) K.UI.toast('Your newest save was damaged, so this is the last good one.', 'danger');
   };
   if (local) { $('beginBtn').textContent = 'New island'; $('beginBtn').classList.remove('main'); $('continueBtn').classList.add('main'); }
   requestAnimationFrame(M.frame);
