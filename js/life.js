@@ -31,7 +31,8 @@ K.DREAMS = [
   { rid: 'hut', d: 'a real house with walls', t: 4 }, { rid: 'bread', d: 'something warm to tear and share', t: 4 }, { rid: 'raft', d: 'the land across the water', t: 4, sail: 1 }, { rid: 'drum', d: 'a sound like a heartbeat', t: 4 }, { rid: 'salt', d: 'the taste hidden in the sea', t: 4 },
   { rid: 'smelt', d: 'whatever is hiding in the green rock', t: 5 }, { rid: 'copper_axe', d: 'an axe that sings', t: 6 }, { rid: 'copper_knife', d: 'an edge that never chips', t: 6 }, { rid: 'bell', d: 'a sound that carries across the island', t: 6 },
   { rid: 'sail', d: 'catching the wind in something', t: 5 }, { rid: 'map', d: 'holding the whole world in two hands', t: 5, need: 'horizon' }, { rid: 'panpipes', d: 'a song from the hot green land', t: 5, need: 'bamboo' }, { rid: 'hammock', d: 'sleeping without touching the ground', t: 4 },
-  { rid: 'glass', d: 'water that stays still forever', t: 5 }, { rid: 'lantern', d: 'a light to carry into the dark', t: 6 }, { rid: 'mirror', d: 'seeing what the other one sees', t: 7 }
+  { rid: 'glass', d: 'water that stays still forever', t: 5 }, { rid: 'lantern', d: 'a light to carry into the dark', t: 6 }, { rid: 'mirror', d: 'seeing what the other one sees', t: 7 },
+  { rid: 'crown', d: 'flowers that stay in your hair', t: 2 }, { rid: 'poultice', d: 'something that stops the hurting', t: 3 }, { rid: 'painted_stone', d: 'keeping a colour forever', t: 3 }, { rid: 'torch', d: 'fire that can walk', t: 3 }
 ];
 K.dreamDef = function (rid) { return K.DREAMS.find(function (d) { return d.rid === rid; }); };
 K.STATION_RID = { fire: 'campfire', kiln: 'kiln', rack: 'rack', quern: 'quern' };
@@ -84,7 +85,7 @@ K.pickDream = function (W, a) {
     var far = K.chainFor(a, d.rid); if (far.some(function (c) { return c.seek && !K.CATCH[c.seek]; }) && !d.sail) rel *= 0.35;
     if (o && o.amb && o.amb.rid === d.rid) rel *= 0.5 + a.om.aff;
     if (d.sail && !W.isletReached && n > 8) rel = rel * 2 + 0.8; // the sea keeps calling until somebody answers it
-    if (!(W.dreamt || {})[d.rid]) rel *= 1.35; if (d.t >= 5 && a.recipes.kiln) rel = rel * 1.6 + 0.3; if (d.rid === (a.lastDream || '')) rel *= 0.4;
+    if (!(W.dreamt || {})[d.rid]) rel *= K.dayOf(W.t) > 12 ? 2.4 : 1.35; if (d.t >= 5 && a.recipes.kiln) rel = rel * 1.6 + 0.3; if (d.rid === (a.lastDream || '')) rel *= 0.4;
     return rel / (1 + Math.abs(d.t - reach) * 0.5 + far.length * 0.12);
   });
 };

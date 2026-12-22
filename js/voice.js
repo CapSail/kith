@@ -8,9 +8,9 @@ K.VOICE = {
   probe_yes: ['{x}! It was inside {y} all along.', 'So that\'s how you get {x}.', 'O:{x}, out of {y}! What else is hiding in things?'],
   goal_fetch: ['It fell over there. I have to see it.', 'What came down? I\'m going to look.'],
   goal_drink: ['So thirsty. Water at {x}.', 'My mouth is dry. {x} isn\'t far.', 'I can almost taste it already.', 'A long cool drink. That\'s all I want.', 'E:Water! Then everything else.', 'O:The water moves even when nobody is looking.', 'My tongue feels like bark.', 'Water first, then everything else.', 'N:If I don\'t drink soon I\'ll fall over.', 'Heading for water.'],
-  goal_eat: ['My belly is hollow. {x}.', 'My belly is talking to me again.', '{x}. That will do.', 'E:Time to eat!', 'O:I wonder who first dared to eat {x}. Oh. It was us.', 'A:I\'ll eat, and leave some.', '{x}, and then back to things.', 'Food. {x}.', 'Something in me is growling.', 'Hungry again. {x}.', 'C:I should eat before it gets bad.', 'N:Hungry... what if there\'s nothing left?', 'Something to eat: {x}.'],
+  goal_eat: ['My belly is hollow. {x}.', 'My belly is talking to me again.', '{x}. That will do.', 'E:Time to eat!', 'O:I wonder who first dared to eat {x}. Oh. It was us.', 'A:I\'ll eat, and leave some.', '{x}, and then back to things.', 'Food. {x}.', 'Something in me is growling.', 'Hungry again. {x}.', 'C:I should eat before it gets bad.', 'N:Hungry... what if there\'s nothing left?', 'Something to eat: {x}.', 'My stomach has opinions.', 'Food first. Then the rest of the day.', 'E:Who is hungry? Me. I am.', 'O:{x} again, or something new?', 'I could smell {x} from here if the wind was right.'],
   goal_eat_unknown: ['I don\'t know what\'s safe here. I\'ll look.', 'Nothing I trust to eat. Time to search.'],
-  goal_sleep: ['My eyes keep closing.', 'Time to sleep.', 'Everything can wait until morning.', 'N:The dark again. Sleep fast and it\'s over.', 'O:I wonder what I\'ll dream.'],
+  goal_sleep: ['My eyes keep closing.', 'Time to sleep.', 'Everything can wait until morning.', 'Enough for one day.', 'The ground is calling me.', 'A:Is everyone in? Then sleep.', 'My legs have already gone to sleep. The rest of me next.', 'C:All put away. Now, sleep.', 'The dark is soft tonight.', 'N:The dark again. Sleep fast and it\'s over.', 'O:I wonder what I\'ll dream.'],
   goal_warm: ['Cold. So cold. {x}.', 'I need warmth.', 'My hands are numb.', 'N:This cold frightens me.'],
   goal_heal: ['I feel wrong inside.', 'I need to get better.'],
   goal_explore: ['What\'s past {x}?', 'O:I have to see what\'s over there.', 'I haven\'t been that way yet.', 'Let\'s see the rest of this place.', 'C:I should learn this island properly.'],
@@ -25,7 +25,7 @@ K.VOICE = {
   goal_music: ['I want to play.', 'E:Some music would be nice.', 'The {x} is calling me.'],
   goal_make: ['I need {x}. I know how.', 'C:Time to make {x}.', 'I\'m going to make {x}.', 'With {x} things would be better.'],
   goal_fuel: ['The fire is getting low.', 'C:The fire needs feeding before dark.', 'More wood for the fire.'],
-  goal_relight: ['The fire went out. I can bring it back.', 'Dark and cold. Light it again.'],
+  goal_relight: ['The fire went out. I can bring it back.', 'Dark and cold. Light it again.', 'Ashes. They only need asking nicely.', 'C:A home has a fire in it.', 'It is too quiet without the crackle.'],
   goal_stock: ['C:Winter will come. I should store food.', 'We need more food put away.', 'N:What if the food runs out?'],
   goal_garden: ['I\'ll plant {x} near home.', 'C:Plant now, eat later.', 'If I put {x} in the ground, more will grow.'],
   goal_pray: ['I\'ll leave something for the sky.', 'Maybe the sky is listening.', 'The sky gave us gifts. I\'ll give one back.'],
@@ -51,7 +51,7 @@ K.VOICE = {
   sick: ['My stomach... something I ate. {x}?', 'I feel terrible. It must have been the {x}.', 'N:I\'m sick. Was it the {x}? I\'ll never eat that again.'],
   ate_good: ['Better.', 'There. The hollow is gone.', 'Sweet enough.', 'Mm. {x}.', '{x}. Good.', 'That {x} was good.', 'Filling.'],
   ate_fav: ['{x}! My favourite.', 'Nothing beats {x}.'],
-  ate_bad: ['Ugh. {x}.', 'Not nice, that {x}.', 'I\'d rather not eat {x} again.'],
+  ate_bad: ['Ugh. {x}.', 'Not nice: {x}.', 'I\'d rather not eat {x} again.'],
   spoiled: ['My {x} went bad.', 'The {x} rotted. Waste.'],
   stung: ['Ow! OW! The bees!', 'Stung! They don\'t want me near.', 'N:Never again. Those bees.'],
   cold: ['My teeth won\'t stay still.', 'I can see my breath.', 'I\'m freezing.', 'The cold is in my bones.'],
@@ -129,7 +129,7 @@ K.think = function (a, key, vars, extra) {
   var text = tpl.replace(/^[OCEAN]:/, '');
   vars = vars || {};
   text = text.replace(/\{(\w)\}/g, function (_, k) { return vars[k] != null ? vars[k] : ''; });
-  text = text.charAt(0).toUpperCase() + text.slice(1);
+  text = text.charAt(0).toUpperCase() + text.slice(1).replace(/([.!?] )([a-z])/g, function (_, p, q) { return p + q.toUpperCase(); });
   var W = K.W;
   var last = a.thoughts[a.thoughts.length - 1];
   if (last && last.text === text && W.t - last.t < 600) return;

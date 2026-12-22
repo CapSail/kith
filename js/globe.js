@@ -253,7 +253,7 @@ K.warmEnough = function (a) { return a.worn.concat(a.inv).some(function (it) { r
 K.nextLand = function (W, a) { // nearest shore nobody has stood on, with a little chance in it
   var best = null, bs = 1e9; W.lands.forEach(function (L) {
     if (!L || W.been[L.id] || L.id === W.homeLand || L.id === W.isletLand) return; var d = 1e9, sy = L.y; L.coast.forEach(function (p) { var q = K.gdist(W, a.x, a.y, p[0], p[1]); if (q < d) { d = q; sy = p[1]; } });
-    var ex = K.latTemp(W, sy) + (W.t % (K.DAY * K.SEASON_DAYS * 4) > K.DAY * K.SEASON_DAYS * 1.4 ? -5 : 0), cold = Math.max(0, 4 - ex, 9 - K.tempAt(W, sy)); if (cold > (K.warmEnough(a) ? 15 : 9)) return; // the frozen ends of the world are for summer, and a cloak
+    var ex = K.latTemp(W, sy) + (W.t % (K.DAY * K.SEASON_DAYS * 4) > K.DAY * K.SEASON_DAYS * 1.4 ? -5 : 0), cold = Math.max(0, 4 - ex, 9 - K.tempAt(W, sy)); if (cold > (K.warmEnough(a) ? 13 : 5)) return; // the frozen ends of the world are for summer, and a cloak
     d += cold * 3 + (L.n < 220 ? 12 : 0) + K.hash2(L.id, K.dayOf(W.t)) * 16; if (d < bs) { bs = d; best = L; }
   });
   return best;

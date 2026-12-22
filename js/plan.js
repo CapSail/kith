@@ -538,7 +538,7 @@ K.foodScore = function (a, id, it) {
   if (tox > (desperate ? 0.7 : 0.45)) return -1;
   if (id === K.W.poison && k && k.tox > 0.3) return -1;
   var f = it ? K.itemFood(it) : (K.ITEMS[id].food || 0);
-  return f + (it ? K.itemJoy(it) : (K.ITEMS[id].joy || 0)) * 0.15 + K.taste(a, id) * 0.1 - tox * 0.5;
+  return f + (it ? K.itemJoy(it) : (K.ITEMS[id].joy || 0)) * 0.15 + K.taste(a, id) * 0.1 - tox * (a.needs.food < 0.28 && !(k && k.ate) ? 0.12 : 0.5); // an empty belly is braver about new things
 };
 K.planEat = function (W, a) {
   var best = null, bs = 0;
@@ -731,7 +731,7 @@ K.planSail = function (W, a, back, land, seek) {
   var raft = W.structs.find(function (s) { return s.type === 'raft' && K.sameLand(W, s.x, s.y, a.x, a.y); });
   if (!raft) return null;
   var steps = [];
-  if (!K.invFind(a, 'paddle')) {
+  if (!K.invFind(a, 'paddle') && !raft.pad) {
     var sim = K.simOf(a);
     var ps = a.recipes.paddle ? K.planRecipe(W, a, K.RID.paddle, sim, 0) : null;
     if (!ps && !back) return null;

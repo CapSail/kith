@@ -182,7 +182,7 @@ K.startStep = function (W, a) {
         other.goal = { g: 'watch', u: 1, why: K.nameOf(W, a) + ' is showing me something', t0: W.t };
         other.plan = [{ a: 'go', who: a.idn, near: 2 }, { a: 'watch', dur: 260 }];
       }
-      K.think(a, 'goal_teach', { x: K.nameOf(W, other), y: K.recipeName(r2).replace(/^making /, 'make ') });
+      K.think(a, 'goal_teach', { x: K.nameOf(W, other), y: K.recipeName(r2).replace(/^making /, 'make ').replace(/^building /, 'build ') });
       a.act = { k: 'wait', t: 30 };
       return;
     }
@@ -882,10 +882,10 @@ K.huntTick = function (W, a) {
 // ---- the raft
 K.startSail = function (W, a, st) {
   var raft = W.structs.find(function (s) { return s.id === st.sid; }), other0 = K.findOther(W, a);
-  if (!raft || raft.type !== 'raft' || !K.adjacent(a, raft.x, raft.y, 1.8) || !st.back && !K.invFind(a, 'paddle')) return K.planFail(W, a, 'raft');
+  if (!raft || raft.type !== 'raft' || !K.adjacent(a, raft.x, raft.y, 1.8) || !st.back && !raft.pad && !K.invFind(a, 'paddle')) return K.planFail(W, a, 'raft');
   var toIslet = st.land == null && !K.onIslet(W, raft.x, raft.y), far = st.land != null;
   var mate = K.findOther(W, a);
-  if (!toIslet && mate && K.sameLand(W, mate.x, mate.y, raft.x, raft.y) && K.dist(mate.x, mate.y, raft.x, raft.y) >= 3.6 && !(far && (mate.down || mate.asleep) && K.dist(mate.x, mate.y, raft.x, raft.y) < 14)) { // nobody is ever left behind
+  if (!toIslet && mate && K.sameLand(W, mate.x, mate.y, raft.x, raft.y) && K.dist(mate.x, mate.y, raft.x, raft.y) >= 3.6 && !((mate.down || mate.asleep) && K.dist(mate.x, mate.y, raft.x, raft.y) < (far ? 14 : 34))) { // nobody is ever left behind
     a.waitT = (a.waitT || 0) + 1;
     if (a.waitT > 7 || mate.down) { a.waitT = 0; a.cool['return'] = W.t + 500; a.cool.odyssey = a.cool.homeward = W.t + 700; a.plan = []; a.goal = null; return; }
     if (!mate.asleep && !(mate.act && mate.act.k === 'sail')) { K.endAct(W, mate); mate.goal = { g: 'return', u: 2, why: K.nameOf(W, a) + ' is calling', t0: W.t }; mate.plan = [{ a: 'go', x: raft.x, y: raft.y, adj: true }, { a: 'wait', dur: 150 }]; }
@@ -893,7 +893,7 @@ K.startSail = function (W, a, st) {
   }
   a.waitT = 0;
   var L = W.lands[far ? st.land : toIslet ? W.isletLand : W.homeLand], hm = far && (st.seek && mate ? { x: mate.x, y: mate.y } : (a.homes || {})[L && L.id]), dest = L && K.landing(W, L, raft.x, raft.y, hm);
-  var carry = far && mate && (mate.down || mate.asleep); // carried aboard
+  var carry = !toIslet && mate && (mate.down || mate.asleep) && K.sameLand(W, mate.x, mate.y, raft.x, raft.y); // carried aboard
   if (carry) { if (mate.asleep) K.wake(W, mate); if (mate.down) K.think(a, 'carry', { x: K.nameOf(W, mate) }); }
   if (far && !st.seek && (!mate || !K.sameLand(W, mate.x, mate.y, raft.x, raft.y))) dest = null; // nobody goes that far alone
   if (dest) { var way = K.seaWay(W, raft.x, raft.y, dest.x, dest.y), bd = K.wayLen(way), wind = far && K.invFind(a, 'sail') || far && other0 && K.invFind(other0, 'sail'); dest.dx = K.gdx(W, raft.x, dest.x); }
@@ -920,7 +920,7 @@ K.sailTick = function (W, a) {
   K.atSea(W, a, act);
   if (raft) { raft.sx = x; raft.sy = y; }
   if (f >= 1) {
-    if (raft) { raft.x = act.to.x; raft.y = act.to.y; delete raft.sx; delete raft.sy; }
+    if (raft) { raft.x = act.to.x; raft.y = act.to.y; delete raft.sx; delete raft.sy; act.crew.some(function (id) { var c = W.agents[id], p = K.invFind(c, 'paddle'); if (p) { c.inv.splice(c.inv.indexOf(p), 1); raft.pad = 1; } return p; }); } // the paddle stays with the raft
     act.crew.forEach(function (id) {
       var c = W.agents[id];
       c.x = act.to.x; c.y = act.to.y; c.act = null; c.plan = []; c.goal = null;

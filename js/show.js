@@ -57,7 +57,18 @@ S.drawBars = function (W, c, dpr, z) {
 };
 
 // ---- small life: tracks, chips, splashes, smoke, butterflies
-S.under = function (W, c, tms) { // on the ground, beneath everything
+S.N8 = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
+S.pathSprite = function (m, lv, v) {
+  return R.sprite('path' + m + '_' + lv + '_' + v, function (c) {
+    var ends = S.N8.filter(function (d, i) { return m >> i & 1 && !(i > 3 && (m >> (i === 4 ? 0 : i === 5 ? 1 : i === 6 ? 2 : 3) & 1 || m >> (i === 4 ? 1 : i === 5 ? 2 : i === 6 ? 3 : 0) & 1)); }), wd = 2 + lv * 0.9; // corners only where there is no way round
+    for (var y = 0; y < 16; y++) for (var x = 0; x < 16; x++) {
+      var px = x - 7.5, py = y - 7.5, d = Math.hypot(px, py), nz = K.hash2(x + v * 31, y + v * 17);
+      ends.forEach(function (e) { var ex = e[0] * 8, ey = e[1] * 8, l = ex * ex + ey * ey, q = K.clamp((px * ex + py * ey) / l, 0, 1); d = Math.min(d, Math.hypot(px - ex * q, py - ey * q)); });
+      if (d > wd + nz * 1.3 - 0.4) continue; c.fillStyle = d > wd - 0.6 ? '#96824e' : nz > 0.86 ? '#d0b27e' : nz < 0.12 ? '#8f7146' : '#b3925c'; c.fillRect(x, y, 1, 1);
+    }
+  }, 16, 16);
+};
+S.under = function (W, c, tms, view) { // on the ground, beneath everything
   var TS = R.TS, now = Date.now();
   W.agents.forEach(function (a) {
     if (a.asleep || a.down || a.act && (a.act.k === 'sail' || a.act.lk === 'swim')) return;
@@ -68,6 +79,13 @@ S.under = function (W, c, tms) { // on the ground, beneath everything
     var t = K.ter(W, Math.round(a.x), Math.round(a.y)), snow = t === K.T.SNOW || t !== K.T.SAND && K.seasonAt(W, a.y) === 3; if (!snow && t !== K.T.SAND && t !== K.T.DUNE) return;
     var up = Math.abs(dy) > Math.abs(dx); S.tracks.push({ x: a.x + (up ? side * 0.1 : 0), y: a.y + (up ? 0 : side * 0.06), up: up, snow: snow, rt: now }); if (S.tracks.length > 90) S.tracks.shift();
   });
+  // paths worn by going the same way every day
+  var T = W.worn; if (T && R.cam.z > 0.9) for (var k0 in T) {
+    var n0 = T[k0]; if (n0 < 7) continue; var tx = R.wx(k0 % W.w), ty = (k0 / W.w) | 0; if (tx < view.x0 || tx > view.x1 || ty < view.y0 || ty > view.y1) continue;
+    var m0 = 0; S.N8.forEach(function (d, i) { if (T[((+k0 % W.w + d[0] + W.w) % W.w) + (ty + d[1]) * W.w] >= 7) m0 |= 1 << i; });
+    c.globalAlpha = K.seasonAt(W, ty) === 3 ? 0.4 : Math.min(0.8, 0.12 + n0 / 40); c.drawImage(S.pathSprite(m0, n0 > 32 ? 2 : n0 > 17 ? 1 : 0, (+k0 * 7) % 3), Math.round(tx) * TS, ty * TS);
+  }
+  c.globalAlpha = 1;
   S.tracks = S.tracks.filter(function (k) { return now - k.rt < 26000; });
   S.tracks.forEach(function (k) { var al = Math.min(1, (26000 - (now - k.rt)) / 9000) * 0.3; c.fillStyle = k.snow ? 'rgba(70,100,140,' + al + ')' : 'rgba(110,80,40,' + al + ')'; c.fillRect(Math.round(R.wx(k.x) * TS + 7), Math.round(k.y * TS + 14), k.up ? 1 : 2, k.up ? 2 : 1); });
 };
@@ -92,6 +110,13 @@ S.over = function (W, c, tms, view) {
     var tower = s.type === 'work' && s.lit; if (!tower && !((s.type === 'fire' || s.type === 'kiln') && s.fuel > 0)) return; var x = R.wx(s.x); if (x < view.x0 || x > view.x1 || s.y < view.y0 || s.y > view.y1 + 3) return;
     for (var i = 0; i < 5; i++) { var q = (tms / 3400 + i / 5 + K.hash2(s.id, 4)) % 1, sz = 1 + Math.round(q * 3); c.fillStyle = 'rgba(210,212,216,' + 0.3 * (1 - q) + ')'; c.fillRect(Math.round(x * TS + 7 + Math.sin(q * 5 + i) * 2 + q * (W.weather.k === 'storm' ? 22 : 7)), Math.round(s.y * TS + (tower ? -34 : 1) - q * 26), sz, sz); }
   });
+  // the lights of a feast, and petals for a promise
+  W.agents.forEach(function (a) {
+    var lk = a.act && a.act.lk, fst = W.feastD === K.dayOf(W.t) && lk === 'dance'; if (a.idn && W.agents[0].act && W.agents[0].act.lk === lk) return; if (lk !== 'feast' && lk !== 'vow' && !fst) return;
+    var bx = R.wx(a.x) * TS + 8, by = a.y * TS + 8, i, q; if (lk === 'vow') { for (i = 0; i < 16; i++) { q = (tms / 4200 + K.hash2(i, 51)) % 1; c.globalAlpha = Math.sin(q * 3.14); c.fillStyle = i % 3 ? '#ffc2d4' : '#fff4f0'; c.fillRect(Math.round(bx + (K.hash2(i, 52) - 0.5) * 62 + Math.sin(tms / 600 + i) * 4), Math.round(by - 34 + q * 50), 2, 1); } c.globalAlpha = 1; return; }
+    for (i = 0; i < 14; i++) { var an = i / 14 * 6.283, lx = bx + Math.cos(an) * 34, ly = by + Math.sin(an) * 17 - 6; c.fillStyle = ['#ffd25c', '#ff8f6a', '#8fe0c0', '#ffb0cc'][i % 4]; c.globalAlpha = 0.65 + Math.sin(tms / 260 + i * 1.7) * 0.35; c.fillRect(Math.round(lx), Math.round(ly + Math.sin(tms / 500 + i) * 1.5), 2, 2); }
+    for (i = 0; i < 9; i++) { q = (tms / 2100 + K.hash2(i, 61)) % 1; c.globalAlpha = 1 - q; c.fillStyle = '#ffb45c'; c.fillRect(Math.round(bx + (K.hash2(i, 62) - 0.5) * 36), Math.round(by - q * 40), 1, 1); } c.globalAlpha = 1;
+  });
   // butterflies keep to the flowers on fine days
   if (K.sunOf(W.t) > 0.5 && W.weather.k === 'clear' && K.seasonAt(W, R.cam.y) < 2 && R.cam.z > 1.6) {
     var n = 0; for (var y = Math.max(0, view.y0); y <= view.y1 && n < 7; y++) for (var x2 = view.x0; x2 <= view.x1 && n < 7; x2++) {
@@ -102,10 +127,10 @@ S.over = function (W, c, tms, view) {
   }
 };
 // a lit window where somebody is sleeping
-S.windows = function (W, lights) { W.structs.forEach(function (s) { if ((s.type === 'hut' || s.type === 'shelter') && W.agents.some(function (a) { return a.asleep && K.dist(a.x, a.y, s.x, s.y) < 1.6; })) lights.push([s.x + 0.5, s.y + 0.5, 1.7]); }); };
+S.windows = function (W, lights) { W.structs.forEach(function (s) { if ((s.type === 'hut' || s.type === 'shelter') && W.agents.some(function (a) { return a.asleep && K.dist(a.x, a.y, s.x, s.y) < 1.6; })) lights.push([s.x + 0.5, s.y + 0.5, 1.7]); }); W.agents.forEach(function (a) { if (a.act && (a.act.lk === 'feast' || a.act.lk === 'vow')) lights.push([a.x + 0.5, a.y + 0.4, 3.4]); }); };
 
 // ---- what they just did, are doing, and will do next
-S.PAST = { gathering: 'gathered', picking: 'picked', making: 'made', building: 'built', knapping: 'knapped', cooking: 'cooked something', feeding: 'fed', firing: 'fired', smelting: 'smelted', drying: 'dried', salting: 'salted', shaping: 'shaped', planting: 'planted', 'experimenting:': 'tried', eating: 'ate', drinking: 'drank', filling: 'filled', sleeping: 'slept', warming: 'warmed', resting: 'rested', giving: 'gave', watching: 'watched', lying: 'lay', looking: 'looked', mending: 'mended', lighting: 'lit', putting: 'put', taking: 'took', turning: 'turned', fishing: 'went fishing', hunting: 'went hunting', catching: 'went after', playing: 'played', leaving: 'left', checking: 'checked', showing: 'showed', raising: 'raised', tracing: 'traced', rolling: 'rolled', swimming: 'swam', skipping: 'skipped', dancing: 'danced', holding: 'held', cuddling: 'cuddled', saying: 'said', talking: 'talked', paddling: 'paddled' };
+S.PAST = { gathering: 'gathered', picking: 'picked', making: 'made', building: 'built', knapping: 'knapped', cooking: 'cooked something', feeding: 'fed', firing: 'fired', smelting: 'smelted', drying: 'dried', salting: 'salted', shaping: 'shaped', planting: 'planted', 'experimenting:': 'tried', eating: 'ate', drinking: 'drank', filling: 'filled', sleeping: 'slept', warming: 'warmed', resting: 'rested', giving: 'gave', watching: 'watched', lying: 'lay', looking: 'looked', mending: 'mended', lighting: 'lit', putting: 'put', taking: 'took', turning: 'turned', fishing: 'went fishing', hunting: 'went hunting', catching: 'went after', playing: 'played', leaving: 'left', checking: 'checked', showing: 'showed', raising: 'raised', tracing: 'traced', rolling: 'rolled', swimming: 'swam', skipping: 'skipped', dancing: 'danced', holding: 'held', feasting: 'feasted', cuddling: 'cuddled', saying: 'said', talking: 'talked', paddling: 'paddled' };
 S.past = function (d) {
   if (d === 'inventing dishes') return 'Invented a dish'; var w = d.split(' '), p = S.PAST[w[0]]; if (!p) return null; w[0] = p; return K.cap(w.join(' '));
 };

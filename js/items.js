@@ -32,6 +32,7 @@ I('berry_blue', 'blue berries', 'food berry fruit seed', { icon: ['berry', '#4a6
 I('berry_gold', 'gold berries', 'food berry fruit seed', { icon: ['berry', '#e9b627'], food: .16, water: .05, joy: .3 });
 I('apple', 'apple', 'food fruit seed cookable', { icon: ['apple', '#d9433b'], food: .24, water: .06, joy: .4, cooks: 'apple_baked' });
 I('coconut', 'coconut', 'food fruit hard', { icon: ['apple', '#7a5232'], food: .2, water: .3, joy: .5 });
+I('pine_nut', 'pine nuts', 'food cookable', { icon: ['nut', '#c9a468'], food: .1, joy: .15, cooks: 'nut_roasted' });
 I('nut', 'hazelnuts', 'food seed cookable', { icon: ['nut', '#a8763e'], food: .1, joy: .2, cooks: 'nut_roasted' });
 I('mushroom', 'brown mushroom', 'food cookable fungus', { icon: ['mush', '#a67c52', '#e9d8b8'], food: .1, joy: .1, cooks: 'mushroom_cooked', spoil: 2.5 });
 I('mushroom_spot', 'spotted mushroom', 'food cookable fungus', { icon: ['mush', '#c8372d', '#ffffff'], food: .1, joy: .1, tox: .85, cooks: 'mushroom_spot_cooked', spoil: 2.5 });
@@ -156,7 +157,7 @@ K.specName = function (spec) {
 // r: which store the object spends ('n' general, 'f' fruit/season), tm ticks, tool tag needed, obv: obvious at a glance
 K.SOURCES = {
   tree_oak: [{ i: 'stick', r: 'n', tm: 18, obv: 1 }, { i: 'leaf', r: 'n', tm: 12, obv: 1 }, { i: 'bark', r: 'n', tm: 26, tool: 'cut' }, { i: 'nut', r: 'f', tm: 16, obv: 1 }, { i: 'log', tm: 110, tool: 'chop', fell: 1, obv: 1 }],
-  tree_pine: [{ i: 'stick', r: 'n', tm: 18, obv: 1 }, { i: 'resin', r: 'f', tm: 30, tool: 'cut' }, { i: 'bark', r: 'n', tm: 26, tool: 'cut' }, { i: 'log', tm: 110, tool: 'chop', fell: 1, obv: 1 }],
+  tree_pine: [{ i: 'stick', r: 'n', tm: 18, obv: 1 }, { i: 'resin', r: 'f', tm: 30, tool: 'cut' }, { i: 'pine_nut', r: 'f', tm: 30, obv: 1 }, { i: 'bark', r: 'n', tm: 26, tool: 'cut' }, { i: 'log', tm: 110, tool: 'chop', fell: 1, obv: 1 }],
   tree_fruit: [{ i: 'stick', r: 'n', tm: 18, obv: 1 }, { i: 'leaf', r: 'n', tm: 12, obv: 1 }, { i: 'apple', r: 'f', tm: 14, obv: 1 }, { i: 'log', tm: 110, tool: 'chop', fell: 1, obv: 1 }],
   tree_palm: [{ i: 'leaf', r: 'n', tm: 12, obv: 1 }, { i: 'coconut', r: 'f', tm: 30, obv: 1 }, { i: 'log', tm: 110, tool: 'chop', fell: 1, obv: 1 }],
   bush_red: [{ i: 'berry_red', r: 'f', tm: 12, obv: 1 }, { i: 'stick', r: 'n', tm: 16 }],

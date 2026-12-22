@@ -620,7 +620,7 @@ R.draw = function (W, cv, alpha) {
       if (tt === 1 && K.nearLand(W, WX(tx), ty, 1) && Math.sin(ph * 1.3) > 0.6) { c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(tx * TS + (ox + 5) % 14, ty * TS + (oy + 6) % 14, 2, 1); c.fillStyle = 'rgba(255,255,255,0.16)'; }
     }
   }
-  if (K.Show) K.Show.under(W, c, tms);
+  if (K.Show) K.Show.under(W, c, tms, { x0: x0, y0: y0, x1: x1, y1: y1 });
   // collect drawables, sorted by depth
   var list = [];
   for (ty = y0; ty <= y1; ty++) for (tx = x0; tx <= x1; tx++) {

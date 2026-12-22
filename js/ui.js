@@ -198,7 +198,8 @@ U.tab_words = function (W, a) {
 };
 U.tab_bond = function (W, a) {
   var o = K.findOther(W, a), on = K.nameOf(W, o);
-  var h = '<div class="now">With ' + K.esc(on) + ': <b>' + U.bond(a.om.aff) + '</b></div>';
+  var B = W.bond || { lv: 0, at: {} }, h = '<div class="now"><b class="one">' + K.BONDS[B.lv] + '</b><span class="muted one">' + (B.w ? 'Their word for it is ' + K.esc(B.w) : 'With ' + K.esc(on) + ': ' + U.bond(a.om.aff)) + '</span></div>';
+  h += '<div class="road">' + K.BONDS.map(function (n, i) { var on2 = i <= B.lv; return '<div class="' + (on2 ? 'on' : '') + (i === B.lv ? ' here' : '') + '"><i></i><span>' + (on2 ? n : i === B.lv + 1 ? 'What comes next is up to them' : '???') + '</span><small>' + (B.at[i] ? 'Day ' + K.dayOf(B.at[i]) : '') + '</small></div>'; }).filter(function (x, i) { return i <= B.lv + 1; }).join('') + '</div>';
   h += U.bar('Affection', (a.om.aff + 1) / 2, '#ff8fb0', Math.round(a.om.aff * 100));
   h += U.bar('Trust', a.om.trust, '#8fd3ff');
   var me = K.lexTop(a, a.id), them = K.lexTop(a, o.id);
@@ -358,7 +359,9 @@ U.m_guide = function () {
     { em: '⚡', name: 'Fire from the sky', ok: A.some(function (a) { return a.known.fire; }), note: 'Lightning set a tree burning' },
     { em: '🌱', name: 'Seeds grow', ok: A.some(function (a) { return a.recipes.plant; }), note: 'They worked out planting' },
     { em: '🗣', name: 'A name', ok: Object.keys(W.names || {}).length > 0, note: 'They gave each other names' },
-    { em: '❤️', name: 'A word for love', ok: !!W.saidLove, note: 'They said it' }
+    { em: '❤️', name: 'A word for love', ok: !!W.saidLove, note: 'They said it' },
+    { em: '🔥', name: 'A feast of their own', ok: !!Object.keys(W.feasts || {}).length, note: 'Named in their own words' },
+    { em: '💍', name: 'A promise', ok: !!(W.bond && W.bond.at[5]), note: W.bond && W.bond.at[5] ? 'Day ' + K.dayOf(W.bond.at[5]) : '' }
   ]);
   var lm = {}; (W.lms || []).forEach(function (m) { if (!lm[m.k]) lm[m.k] = 0; if (W.lmSeen[m.y * W.w + m.x]) lm[m.k] = 1; });
   h += sec('Far wonders', Object.keys(lm).map(function (k) { return { em: '✨', name: K.cap(K.LM[k][0]), ok: !!lm[k], note: 'Somewhere out in the world' }; }), true);
@@ -407,6 +410,8 @@ U.m_island = function () {
   var works = W.structs.filter(function (s) { return s.type === 'work'; });
   if (works.length) h += '<h3>Great works</h3>' + works.map(function (s) { return '<div class="now amb" style="margin-bottom:6px"><b>' + K.esc(K.cap(K.WORKS[s.w].name)) + '</b>' + (s.done ? ' <span class="muted">finished on day ' + K.dayOf(s.done) + (s.of ? ', in memory of ' + K.esc(s.of) : '') + '</span>' : '<span class="ab"><i style="width:' + Math.round(4 + K.workFrac(s) * 96) + '%"></i></span>') + '</div>'; }).join('');
   if ((W.stars || []).length) h += '<h3>Shapes in their stars</h3><p>' + K.esc(K.cap(K.listText(W.stars.map(function (s) { return s.n; })))) + '.</p>';
+  var fe = Object.keys(W.feasts || {}); if (fe.length) h += '<h3>Their feasts</h3>' + fe.map(function (k) { var f = W.feasts[k]; return '<p><b>' + K.esc(f.w) + '</b>, the ' + K.FEAST[k] + ' feast. Held ' + (f.n === 1 ? 'once' : f.n === 2 ? 'twice' : f.n + ' times') + '.</p>'; }).join('');
+  if (W.bond && W.bond.at[5]) h += '<h3>Their promise</h3><p><b>' + K.esc(W.bond.w) + '</b>, made on day ' + K.dayOf(W.bond.at[5]) + '.</p>';
   if (W.skim) h += '<h3>Best stone skip</h3><p>' + W.skim.n + ' skips, by ' + K.esc(K.nameOf(W, W.agents[W.skim.by])) + ' on day ' + K.dayOf(W.skim.t) + '.</p>';
   h += '<h3>Gifts the sky can give</h3><p>' + W.gifts + ' now. One more gathers each morning, up to five.</p>';
   U.overlay('Their life', h);
@@ -415,6 +420,7 @@ U.m_how = function () {
   U.overlay('How to play', '<p>This is not a game you win. Two people live here, and they think for themselves. Each one has needs, moods, memories, dreams, plans and a personality. They learn by trying things, by watching each other, and by talking. They start with no words, so they make up words and slowly come to share them.</p>' +
     '<h3>Watching</h3><p>Drag to move around. Pinch or double-tap to zoom. Tap a person, or one of the cards at the bottom, to open their mind. Press and hold a person to give them a pat. Tap anything else to see what it is. ⌖ finds them again. Tap a message at the top to go to whoever it is about. A bar over someone shows how far along their work is: gold for building, green for everything else. Big moments are kept in the <b>Photo album</b>, in the menu.</p><p><b>If you are not sure what to do:</b> set it to 10×, open someone\'s <b>Mind</b>, and see what they are dreaming of. Then give them a gift that might help.</p>' +
     '<h3>The world</h3><p>The island is one small place on a whole round world. Tap 🌍 to see it from far away: drag to turn it, and tap anywhere they have been to look there. Cloud covers what nobody has seen. They have to work out how to cross the water themselves, and that can take them a few seasons. After that, where they go is up to them.</p><h3>Their minds</h3><p>At the top of <b>Mind</b> you can read what they just did, what they are doing now and what comes next. Under that, <b>Mind</b> shows what they want right now and the plan they have made, and what else they were weighing up. <b>Thoughts</b> is their inner voice. <b>Memory</b> is what they will keep. <b>Knows</b> is everything they can make. <b>Words</b> is their language. <b>Bond</b> is how they feel about each other. <b>Brain</b> is a picture of the whole mind at work.</p><p>Each of them usually has a dream: one far-off thing they work toward for days. You can see it under <b>Mind</b>. Whispering the right things to them can help.</p>' +
+    '<h3>The two of them</h3><p>They start as strangers. How close they become is up to them, and <b>Bond</b> shows how far they have come. In the first days of each season they may light a big fire and hold a feast, and give it a name of their own. Where they walk most, the grass wears into paths.</p>' +
     '<h3>The sky</h3><p>You are the sky. Tap ✦ to drop a gift, whisper an idea, send rain or sunshine, a warm wind, a rainbow, a falling star, or lightning. Each power needs time to come back. The top of that page suggests what might help right now, and ✦ glows when one of them is in trouble. If they come to believe in you, they may start to leave you gifts too.' + ' You can also speak to them: tap a person, then Speak.' + '</p>' +
     '<h3>Time</h3><p>A day lasts six minutes at 1×. Use 10× or 30× to let seasons pass. At night, while they sleep and you are not touching anything, time goes by quickly. Tap anywhere to slow it down. If something big happens while time is fast, it slows for a few seconds so you can see it. Their world only moves while the game is open. Close it and time stops until you come back.</p>');
 };
