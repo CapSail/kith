@@ -12,6 +12,7 @@ K.planFail = function (W, a, why, quiet) {
 };
 K.endAct = function (W, a) {
   if (a.act && a.act.k === 'sleep') K.wake(W, a);
+  if (a.act && a.act.k === 'lact') K.unswim(a, a.act);
   a.act = null; a.path = null;
 };
 K.adjacent = function (a, x, y, r) { return K.dist(a.x, a.y, x, y) <= (r || 1.5); };
@@ -46,6 +47,9 @@ K.doingText = function (W, a, st) {
     case 'sail': return 'sailing';
     case 'teachsay': return 'showing ' + K.nameOf(W, K.findOther(W, a)) + ' something';
     case 'look': return 'looking around';
+    case 'lact': return st.k === 'pet' && K.petOf(W, a) ? 'cuddling ' + K.petOf(W, a).nm : (K.LIFE[st.k] || {}).doing || 'playing';
+    case 'lsorry': return 'saying sorry';
+    case 'nearfire': return 'by the fire';
   }
   return 'thinking';
 };
@@ -56,6 +60,7 @@ K.startStep = function (W, a) {
   a.step = st;
   a.doing = K.doingText(W, a, st);
   var other = K.findOther(W, a);
+  if (K.lifeStep(W, a, st)) return;
   switch (st.a) {
     case 'go': {
       var tx = st.x, ty = st.y, adj = st.adj;
@@ -129,7 +134,7 @@ K.startStep = function (W, a) {
       return;
     }
     case 'eat': {
-      var item = K.invFind(a, st.i);
+      var item = K.invFind(a, st.i) || (K.isFood(st.i) ? K.foodInInv(a).sort(function (p, q) { return K.itemFood(q) - K.itemFood(p); })[0] : null);
       if (!item) return K.planFail(W, a, 'missing', true);
       a.act = { k: 'eat', t: 28, item: item };
       return;
@@ -144,6 +149,7 @@ K.startStep = function (W, a) {
       if (!cont) return;
       var sea = K.isSea(W, st.x, st.y);
       if (sea && a.known.salty && cont.id !== 'pot') return;
+      K.itemKnow(a, cont.id === 'pot' ? (sea ? 'pot_seawater' : 'pot_water') : 'bowl_water');
       cont.id = cont.id === 'pot' ? (sea ? 'pot_seawater' : 'pot_water') : 'bowl_water';
       a.act = { k: 'wait', t: 20 };
       return;
@@ -185,7 +191,7 @@ K.startStep = function (W, a) {
     case 'fuel': case 'relight': {
       var fire = W.structs.find(function (q) { return q.id === st.sid; });
       if (!fire || !K.adjacent(a, fire.x, fire.y, 1.8)) return K.planFail(W, a, 'far', true);
-      a.act = { k: st.a, t: st.a === 'relight' ? 70 : 20, fire: fire };
+      a.act = { k: st.a, t: st.a === 'relight' ? 70 : 20, fire: fire, feed: st.feed };
       return;
     }
     case 'store': a.act = { k: 'store', t: 25, sid: st.sid }; return;
@@ -201,7 +207,7 @@ K.startStep = function (W, a) {
     }
     case 'hunt': {
       var prey = null, pd = 1e9;
-      W.animals.forEach(function (an) { if (an.k === st.k && K.sameLand(W, an.x, an.y, a.x, a.y)) { var d = K.dist(an.x, an.y, a.x, a.y); if (d < pd) { pd = d; prey = an; } } });
+      W.animals.forEach(function (an) { if (an.k === st.k && an.tame == null && !(an.trust > 0.5) && K.sameLand(W, an.x, an.y, a.x, a.y)) { var d = K.dist(an.x, an.y, a.x, a.y); if (d < pd) { pd = d; prey = an; } } });
       if (!prey || pd > 14) { delete a.beasts[st.k]; return K.planFail(W, a, 'gone', true); }
       a.act = { k: 'hunt', t: 260, prey: prey.id, pk: st.k };
       return;
@@ -253,11 +259,17 @@ K.pickInputs = function (W, a, r, forced) {
 };
 K.addInv = function (W, a, it) {
   var d = K.ITEMS[it.id];
-  if (d.tags.indexOf('wear') >= 0 && !a.worn.some(function (w) { return w.id === it.id; }) && a.worn.length < 3) { a.worn.push(it); K.firstHandle(W, a, it.id); return; }
+  if (d.tags.indexOf('wear') >= 0 && !a.worn.some(function (w) { return w.id === it.id; }) && a.worn.length < 4) { a.worn.push(it); K.firstHandle(W, a, it.id); return; }
   if (a.inv.length >= K.invCap(a)) K.dropJunk(W, a, it);
-  if (a.inv.length < K.invCap(a)) a.inv.push(it);
+  if (a.inv.length < K.invCap(a) || K.planNeeds(a, it.id) && a.inv.length < 18) a.inv.push(it); // an armful, for something big
   else K.dropItem(W, a.x, a.y, it);
   K.firstHandle(W, a, it.id);
+};
+K.planNeeds = function (a, id) {
+  return (a.plan || []).some(function (s) {
+    if (s.i === id || s.ids && s.ids.indexOf(id) >= 0) return true;
+    var r = s.rid && K.RID[s.rid]; return !!r && (r.in.some(function (x) { return K.matches(id, x.t); }) || r.tool.some(function (t) { return K.isTool(id, t); }));
+  });
 };
 K.dropJunk = function (W, a, incoming) {
   var need = {};
@@ -266,9 +278,10 @@ K.dropJunk = function (W, a, incoming) {
     if (s.ids) s.ids.forEach(function (id) { need[id] = 1; });
     if (s.rid) { var r = K.RID[s.rid]; if (r) r.in.concat(r.tool.map(function (t) { return { t: t }; })).forEach(function (sp) { a.inv.forEach(function (it) { if (K.matches(it.id, sp.t) || K.isTool(it.id, sp.t)) need[it.id] = 1; }); }); }
   });
+  var dr = a.amb && K.RID[a.amb.rid], keep = function (id) { return !!dr && (K.ITEMS[id].val || 0) >= 2 && dr.in.some(function (x) { return K.matches(id, x.t) && K.invCount(a, x.t) <= x.n; }); }; // pieces of the dream are kept
   var worst = null, wv = 1e9;
   a.inv.forEach(function (it) {
-    if (need[it.id] || K.ITEMS[it.id].carry) return;
+    if (need[it.id] || K.ITEMS[it.id].carry || it.mail || keep(it.id)) return;
     var v = (K.ITEMS[it.id].val || 1) + (K.ITEMS[it.id].tool || K.hasTag(it.id, 'music') || K.hasTag(it.id, 'firestarter') || K.hasTag(it.id, 'container') ? 6 : 0) + (K.isFood(it.id) ? 2 : 0) + (it.d ? 8 : 0) + K.invCount(a, it.id) * -0.8;
     if (v < wv) { wv = v; worst = it; }
   });
@@ -291,7 +304,7 @@ K.firstHandle = function (W, a, id) {
   if (id === 'relic') {
     K.feel(a, 'wonder', 0.9);
     K.remember(W, a, 'relic', 'I hold a carved thing from the old stone. Little marks, like our words, but older.', 0.6, 0.95, { core: 1, subj: 'the old carved thing' });
-    for (var rid in K.RID) { if (!a.recipes[rid] && K.RID[rid].tier >= 4 && K.chance(0.25)) var exi = K.exampleIds(a, K.RID[rid]); if (exi) a.ideas.push({ ids: exi, why: 'relic', str: 0.6, t: W.t }); }
+    for (var rid in K.RID) { var exi = !a.recipes[rid] && K.RID[rid].tier >= 4 && K.chance(0.25) ? K.exampleIds(a, K.RID[rid]) : null; if (exi) a.ideas.push({ ids: exi, why: 'relic', str: 0.6, t: W.t }); }
   }
   if (id === 'mirror') { K.think(a, 'mirror'); K.feel(a, 'wonder', 1); K.remember(W, a, 'mirror', 'In the shining metal there was a face. It was mine.', 0.7, 0.95, { core: 1, subj: 'my own face' }); K.log(W, K.nameOf(W, a) + ' saw their own face for the first time.', 'discovery', a.idn); }
 };
@@ -303,6 +316,7 @@ K.runAct = function (W, a) {
   if (act.k === 'hunt') return K.huntTick(W, a);
   if (act.k === 'sail') return K.sailTick(W, a);
   act.t--;
+  if (act.k === 'lact') K.lifeRun(W, a, act);
   if (act.k === 'craft' || act.k === 'try' || act.k === 'gather' || act.k === 'till') a.walk += 0.5;
   if (act.k === 'warm' && a.needs.warmth > 0.92 && act.t > 20) act.t = 20;
   if (act.k === 'tend' && other) {
@@ -337,7 +351,10 @@ K.finishAct = function (W, a, act) {
       if (ok) {
         a.inv.splice(a.inv.indexOf(tinder), 1);
         var em = K.invFind(a, 'ember'); if (em && !K.hasTool(a, 'firestarter')) a.inv.splice(a.inv.indexOf(em), 1);
-        act.fire.fuel = 0.35; K.fx(W, 'spark', act.fire.x, act.fire.y);
+        act.fire.fuel = 0.4;
+        if (act.fire.type === 'kiln' || act.feed) { var wd = a.inv.filter(function (it) { return it.id === 'stick' || it.id === 'log' || it.id === 'charcoal'; }).sort(function (p, q) { return K.fuelValue(q.id) - K.fuelValue(p.id); })[0]; if (wd) { a.inv.splice(a.inv.indexOf(wd), 1); act.fire.fuel = Math.min(1, 0.45 + K.fuelValue(wd.id)); } }
+        if (a.bmS[act.fire.id]) a.bmS[act.fire.id].fuel = act.fire.fuel;
+        K.fx(W, 'spark', act.fire.x, act.fire.y);
         K.feel(a, 'pride', 0.2); K.feel(a, 'joy', 0.2);
       }
       break;
@@ -383,7 +400,7 @@ K.finishAct = function (W, a, act) {
     }
     case 'offer': {
       var sh = W.structs.find(function (q) { return q.id === act.sid; });
-      var gift = a.inv.filter(function (it) { return !K.ITEMS[it.id].tool && !K.ITEMS[it.id].carry; }).sort(function (p, q) { return (K.ITEMS[p.id].val || 1) - (K.ITEMS[q.id].val || 1); })[0];
+      var gift = K.offering(a); if (!gift) a.cool.pray = W.t + K.DAY * 0.4;
       if (sh && gift) {
         a.inv.splice(a.inv.indexOf(gift), 1); sh.inv.push(gift);
         a.sky.lastOffer = W.t;
@@ -412,6 +429,7 @@ K.finishAct = function (W, a, act) {
       if (other && K.dist(other.x, other.y, a.x, a.y) < 7) { other.om.aff += 0.03; K.feel(other, 'joy', 0.2); }
       break;
     }
+    case 'lact': K.LIFE[act.lk].done(W, a, act); break;
     case 'watch': {
       a.needs.novelty = Math.min(1, a.needs.novelty + 0.08);
       break;
@@ -448,6 +466,7 @@ K.moveTick = function (W, a) {
   } else { a.x += dx / d * sp; a.y += dy / d * sp; }
 };
 
+K.offering = function (a) { return a.inv.filter(function (it) { return !K.ITEMS[it.id].tool && !K.ITEMS[it.id].carry && !it.mail && !K.hasTag(it.id, 'music') && !K.hasTag(it.id, 'container'); }).sort(function (p, q) { return (K.ITEMS[p.id].val || 1) - (K.ITEMS[q.id].val || 1); })[0]; };
 K.finishGather = function (W, a, act) {
   var st = act.st, src = K.srcFor(W, st.x, st.y, st.k, st.i);
   if (!src) return K.planFail(W, a, 'gone');
@@ -468,9 +487,17 @@ K.finishGather = function (W, a, act) {
     var o2 = W.obj[i];
     if (o2) a.bm[i] = { k: o2.k, n: Math.floor(o2.n), f: Math.floor(o2.f), t: W.t }; else delete a.bm[i];
   }
+  if (!a.known.src[st.k + '>' + st.i] && src.tool) { // so that is what this is for
+    a.needs.novelty = Math.min(1, a.needs.novelty + 0.2); a.needs.fun = Math.min(1, a.needs.fun + 0.1); K.feel(a, 'wonder', 0.4); K.feel(a, 'pride', 0.2); a.emote = { k: 'spark', t: W.t };
+    K.think(a, 'probe_yes', { x: K.iname(st.i), y: K.OBJ_NAMES[st.k] || st.k });
+    if (!W.agents.some(function (p) { return p.known.items[st.i]; })) { K.log(W, K.nameOf(W, a) + ' got ' + K.iname(st.i) + ' out of ' + K.aOrAn(K.OBJ_NAMES[st.k] || st.k) + ' for the first time.', 'discovery', a.idn); W.stats.discoveries++; K.remember(W, a, 'discover', 'With the right tool, ' + K.aOrAn(K.OBJ_NAMES[st.k] || st.k) + ' gives ' + K.iname(st.i) + '.', 0.7, 0.7, { subj: 'the first ' + K.iname(st.i) }); if (K.onBig) K.onBig('discovery', a); }
+    for (var sk in K.SOURCES) K.SOURCES[sk].forEach(function (q) { if (q.i === st.i && q.tool === src.tool && sk.slice(0, 4) === st.k.slice(0, 4) && a.known.kinds[sk]) a.known.src[sk + '>' + q.i] = 1; }); // all trees have wood in them
+  }
   a.known.src[st.k + '>' + st.i] = 1;
   K.addInv(W, a, K.newItem(W, st.i));
-  if (o && src.r === 'f' && K.isFood(st.i) && W.obj[i] === o && o.f >= 1 && K.invFree(a) > 0) { o.f -= 1; K.addInv(W, a, K.newItem(W, st.i)); a.bm[i] = { k: o.k, n: Math.floor(o.n), f: Math.floor(o.f), t: W.t }; }
+  if (o && src.r === 'f' && K.isFood(st.i) && W.obj[i] === o && o.f >= 1 && K.invFree(a) > 0) { o.f -= 1; K.addInv(W, a, K.newItem(W, st.i));
+    for (var pi = 0; pi < a.plan.length; pi++) if (a.plan[pi].a === 'gather' && a.plan[pi].i === st.i) { var back = pi && a.plan[pi - 1].a === 'go' && a.plan[pi - 1].x === a.plan[pi].x && a.plan[pi - 1].y === a.plan[pi].y ? 1 : 0; a.plan.splice(pi - back, 1 + back); break; } // one less to fetch
+    a.bm[i] = { k: o.k, n: Math.floor(o.n), f: Math.floor(o.f), t: W.t }; }
   if (st.i === 'flint' && st.k === 'stones') a.known.src['stones>flint'] = 1;
   if (src.tool) a.needs.energy -= 0.004;
 };
@@ -495,7 +522,7 @@ K.finishCraft = function (W, a, act) {
     if (newIds.length) rec.ex = rec.ex.concat(newIds);
     if (rec.uses >= 2 && K.chance(0.25 * a.traits.iq)) K.generalize(W, a, r);
   }
-  a.stats.crafted++;
+  a.stats.crafted++; (a.made = a.made || {})[r.id] = (a.made[r.id] || 0) + 1; if (r.art || r.id === 'crown') a.lastArt = W.t;
   var out = null, label;
   if (r.out && r.out.s) {
     var tx = Math.round(a.x), ty = Math.round(a.y);
@@ -516,12 +543,13 @@ K.finishCraft = function (W, a, act) {
     if (r.id === 'dish') { var foods = ids.filter(function (id) { return K.isFood(id); }); it = K.makeDish(foods[0], foods[1] || foods[0]); it.b = W.t; K.dishName(W, a, it); }
     else if (r.art) it = K.makeArt(W, a, r, ids);
     else it = K.newItem(W, outId);
-    for (var n = 0; n < (r.n || 1); n++) { var c = n === 0 ? it : K.newItem(W, outId); K.addInv(W, a, c); }
+    if (r.id === 'crown' && K.findOther(W, a) && a.om.aff > 0.35 && K.chance(0.6)) it.d = { for: 1 - a.idn };
+    for (var n = 0; n < (r.n || 1); n++) { var c = n === 0 ? it : K.newItem(W, outId); if (it.d && it.d.for != null && it.d.for !== a.idn) { if (a.inv.length >= K.invCap(a)) K.dropJunk(W, a, it); a.inv.push(c); } else if (!(it.d && it.d.art) || K.hasTag(it.id, 'wear')) K.addInv(W, a, c); }
     out = it; label = K.iname(it);
     r.serves.forEach(function (d) { if (a.desires[d]) a.desires[d] *= 0.5; });
     if (it.d && it.d.art) {
       K.log(W, K.nameOf(W, a) + ' made ' + K.aOrAn(label) + '.', 'art', a.idn);
-      if (!it.d.for) { a.inv.splice(a.inv.indexOf(it), 1); var ds = K.addStruct(W, 'decor', Math.round(a.x), Math.round(a.y), a.idn); var ft2 = K.freeTileNear(W, a.x, a.y, 3); if (ft2) { ds.x = ft2[0]; ds.y = ft2[1]; } ds.item = it; }
+      if (it.d.for == null && a.worn.indexOf(it) < 0) { var keepS = W.structs.filter(function (s) { return s.type === 'decor'; }); if (keepS.length >= 16) W.structs.splice(W.structs.indexOf(keepS[0]), 1); /* the oldest has weathered away */ if (a.inv.indexOf(it) >= 0) a.inv.splice(a.inv.indexOf(it), 1); var ds = K.addStruct(W, 'decor', Math.round(a.x), Math.round(a.y), a.idn); var ft2 = K.freeTileNear(W, a.x, a.y, 3); if (ft2) { ds.x = ft2[0]; ds.y = ft2[1]; } ds.item = it; }
     }
   }
   K.feel(a, 'pride', 0.25); K.feel(a, 'joy', 0.1);
@@ -572,7 +600,7 @@ K.finishTry = function (W, a, act) {
   if (!ids.every(function (id) { return K.invFind(a, id); })) return K.planFail(W, a, 'missing', true);
   var near = K.stationsNear(W, a.x, a.y, 1.8);
   var st = act.st.st;
-  var r = K.matchRecipe(ids, st ? (near.indexOf(st) >= 0 ? [st] : []) : []);
+  var r = K.matchRecipe(ids, st ? (near.indexOf(st) >= 0 ? [st] : []) : [], a.recipes);
   var key = K.comboKey(ids, st);
   a.tried[key] = (a.tried[key] || 0) + 1;
   a.stats.tried++;
@@ -584,6 +612,7 @@ K.finishTry = function (W, a, act) {
   if (r && !a.recipes[r.id]) {
     feats.forEach(function (f) { a.hunch[f] = K.clamp((a.hunch[f] || 0) + 0.6 * (1 - p), -2, 2.5); });
     a.recipes[r.id] = { conf: 0.6, gen: K.chance(0.15 * a.traits.iq), ex: ids.slice(), by: 'self', t: W.t, uses: 0 };
+    (a.triedBig = a.triedBig || {})[key] = 1;
     a.stats.discovered = (a.stats.discovered || 0) + 1;
     W.stats.discoveries++;
     var name = K.recipeName(r);
@@ -665,6 +694,7 @@ K.dishName = function (W, a, it) { a.dishes = (a.dishes || 0) + 1; W.dishes = W.
 K.giveItem = function (W, a, b, it) {
   a.inv.splice(a.inv.indexOf(it), 1);
   var name = K.iname(it);
+  it.gv = 1; a.cool.gift = W.t + K.DAY * 0.4; // a gift is kept, not handed straight back
   if (b.down && (K.isFood(it.id) || K.hasTag(it.id, 'drink'))) { b.inv.push(it); K.consume(W, b, it); }
   else K.addInv(W, b, it);
   b.om.aff = K.clamp(b.om.aff + 0.08 + (K.ITEMS[it.id].val || 1) * 0.01 + (it.d && it.d.art ? 0.15 : 0), -1, 1);
@@ -722,7 +752,8 @@ K.exampleIds = function (a, r) {
   for (var i = 0; i < specs.length; i++) {
     var opts = Object.keys(a.known.items).filter(function (id) { return (K.matches(id, specs[i]) || K.isTool(id, specs[i])) && ids.indexOf(id) < 0 && (r.id !== 'cook' || K.ITEMS[id].cooks); });
     if (!opts.length) return null;
-    ids.push(K.pick(opts));
+    var easy = opts.filter(function (id) { return K.invFind(a, id) || K.canGet(a, id); });
+    ids.push(K.pick(easy.length ? easy : opts));
   }
   return ids;
 };
@@ -739,7 +770,8 @@ K.dream = function (W, a) {
     var best = K.wpick(cands, function (r) { var rel = 0.15; r.serves.forEach(function (d) { rel = Math.max(rel, a.desires[d] || 0); }); var stOk = !r.st || K.findStation(W, a, r.st, K.simOf(a)); return (stOk ? 1 : 0.08) * rel / (r.tier * r.tier * 0.5 + 0.5); });
     if (best) {
       var ids = K.exampleIds(a, best);
-      a.ideas.push({ ids: ids, why: 'dream', str: 0.9 + a.traits.iq * 0.2, t: W.t });
+      a.ideas = a.ideas.filter(function (q) { return !ids || q.ids.join() !== ids.join(); }).slice(-7);
+      if (ids) a.ideas.push({ ids: ids, why: 'dream', str: 0.9 + a.traits.iq * 0.2, t: W.t });
       text = K.pick(K.DREAM_OPEN) + 'of ' + best.hint + '.';
       K.remember(W, a, 'dream', 'I dreamt of ' + best.hint + '.', 0.4, 0.6, { idea: best.id });
     }
@@ -768,7 +800,7 @@ K.huntTick = function (W, a) {
   var act = a.act; act.t--;
   var prey = W.animals.find(function (an) { return an.id === act.prey; });
   if (!prey || act.t <= 0) { a.act = null; K.want(a, 'hunt', 0.05); return; }
-  var d = K.dist(prey.x, prey.y, a.x, a.y), reach = act.pk === 'crab' ? 1.2 : 2.3;
+  var d = K.dist(prey.x, prey.y, a.x, a.y), reach = act.pk === 'crab' ? 1.5 : 2.3;
   if (d <= reach) {
     var pw = act.pk === 'crab' ? 1 : K.bestTool(a, 'hunt');
     var p = act.pk === 'crab' ? 0.45 : Math.min(0.75, 0.15 + 0.4 * pw);
@@ -783,7 +815,7 @@ K.huntTick = function (W, a) {
     return;
   }
   if (!a.path || !a.path.length || W.t % 25 === 0) a.path = K.findPath(W, a.x, a.y, prey.x, prey.y, true) || [];
-  if (!a.path.length) { a.act = null; return; }
+  if (!a.path.length) { delete a.beasts[act.pk]; return K.planFail(W, a, 'far', true); }
   var save = a.act; a.act = { k: 'move', st: {} };
   K.moveTick(W, a);
   a.act = save;
@@ -794,6 +826,14 @@ K.startSail = function (W, a, st) {
   var raft = W.structs.find(function (s) { return s.id === st.sid; });
   if (!raft || !K.adjacent(a, raft.x, raft.y, 1.8) || !K.invFind(a, 'paddle')) return K.planFail(W, a, 'raft');
   var toIslet = !K.onIslet(W, raft.x, raft.y);
+  var mate = K.findOther(W, a);
+  if (!toIslet && mate && mate.onIslet && K.dist(mate.x, mate.y, raft.x, raft.y) >= 3.6) { // nobody is ever left behind
+    a.waitT = (a.waitT || 0) + 1;
+    if (a.waitT > 6 || mate.down) { a.waitT = 0; a.cool['return'] = W.t + 500; a.plan = []; a.goal = null; return; }
+    if (!mate.asleep && !(mate.act && mate.act.k === 'sail')) { K.endAct(W, mate); mate.goal = { g: 'return', u: 2, why: K.nameOf(W, a) + ' is calling', t0: W.t }; mate.plan = [{ a: 'go', x: raft.x, y: raft.y, adj: true }, { a: 'wait', dur: 150 }]; }
+    a.plan = [st]; a.act = { k: 'wait', t: 90 }; a.doing = 'waiting by the raft for ' + K.nameOf(W, mate); return;
+  }
+  a.waitT = 0;
   var dest = null, bd = 1e9;
   for (var i = 0; i < W.ter.length; i++) {
     var x = i % W.w, y = (i / W.w) | 0;
@@ -803,7 +843,7 @@ K.startSail = function (W, a, st) {
   }
   if (!dest) return K.planFail(W, a, 'raft');
   var other = K.findOther(W, a), crew = [a];
-  if (other && !other.down && !other.asleep && K.dist(other.x, other.y, raft.x, raft.y) < 4 && other.om.aff > 0.25 && !K.isUrgent(other.goal ? other.goal.g : '')) {
+  if (other && !other.down && !other.asleep && K.dist(other.x, other.y, raft.x, raft.y) < 4 && (!toIslet || other.om.aff > 0.25 && !K.isUrgent(other.goal ? other.goal.g : ''))) {
     K.endAct(W, other); other.plan = []; other.goal = { g: 'voyage', u: 1, why: 'going with ' + K.nameOf(W, a), t0: W.t };
     other.act = { k: 'sail', passenger: true, t: 0 }; crew.push(other);
   }
@@ -845,13 +885,15 @@ K.sailTick = function (W, a) {
 K.makeArt = function (W, a, r, ids) {
   var eps = a.eps.filter(function (e) { return e.subj && Math.abs(e.v) >= 0.3; });
   eps.sort(function (p, q) { return (q.s + Math.abs(q.v)) - (p.s + Math.abs(p.v)); });
-  var ep = eps.length ? K.pick(eps.slice(0, 4)) : null;
+  eps = eps.filter(function (e) { return (a.artOf || []).indexOf(e.subj) < 0 && e.subj.length < 44 && !/carving of|painted with|necklace/.test(e.subj); });
+  var ep = eps.length ? K.pick(eps.slice(0, 7)) : null;
+  if (ep) { (a.artOf = a.artOf || []).push(ep.subj); if (a.artOf.length > 9) a.artOf.shift(); }
   var subj = ep ? ep.subj : 'the island';
   var other = K.findOther(W, a), forOther = other && a.om.aff > 0.4 && K.chance(0.45);
   var name, d = { art: 1, by: a.idn, from: ep ? ep.txt : '' };
   if (r.id === 'carving') name = 'carving of ' + subj;
   else if (r.id === 'painted_stone') name = 'stone painted with ' + subj;
-  else if (r.id === 'necklace') { var parts = ids.filter(function (id) { return K.hasTag(id, 'decor'); }).map(K.iname); name = (parts.length ? parts[0] : 'shell') + ' necklace'; forOther = forOther || (other && a.om.aff > 0.3); if (forOther) name += ' for ' + K.nameOf(W, other); }
+  else if (r.id === 'necklace') { var parts = ids.filter(function (id) { return K.hasTag(id, 'decor') && !K.hasTag(id, 'art') && !K.hasTag(id, 'gift'); }).map(K.iname); name = (parts.length ? parts[0] : 'shell') + ' necklace'; forOther = forOther || (other && a.om.aff > 0.3); if (forOther) name += ' for ' + K.nameOf(W, other); }
   else name = r.id;
   if (forOther && other) d.for = other.idn;
   d.name = name;
@@ -862,9 +904,9 @@ K.makeArt = function (W, a, r, ids) {
 
 // ---- talking
 K.startConvo = function (W, a, b, kind) {
-  if (W.convo || b.asleep || b.down || a.down) return false;
+  if (W.convo || b.asleep || b.down || a.down || b.act && b.act.k === 'sail' || a.act && a.act.k === 'sail') return false;
   var bg = b.goal ? b.goal.g : '';
-  if (K.isUrgent(bg) && b.goal.u > 1.4) {
+  if (K.isUrgent(bg) && b.goal.u > 1.4 || (b.om.grudge || 0) > 0.25 && K.chance(0.7)) {
     K.utter(W, b, a, ['no'], function () { return true; }, '.');
     a.om.aff -= 0.01; K.feel(a, 'sad', 0.03);
     return false;
@@ -888,6 +930,8 @@ K.convoTick = function (W) {
   cv.next = W.t + 30;
   if (cv.turn >= cv.n) {
     W.convo = null;
+    if (cv.kind === 'story') K.tellStory(W, A, B); else if (K.maybeQuarrel(W, A, B, cv.kind)) return;
+    if (A.amb && B.amb == null && !A.amb.work && B.om.aff > 0.3 && K.chance(0.35)) { var sd = K.dreamDef(A.amb.rid); if (sd && !K.dreamDone(W, B, sd)) { K.setDream(W, B, sd, 'shared'); K.log(W, 'They talked for a long time. Now they both dream of ' + sd.d + '.', 'hope', A.idn); } }
     [A, B].forEach(function (p) {
       var q = p === A ? B : A;
       p.needs.social = Math.min(1, p.needs.social + 0.35); p.em.lonely *= 0.3; p.needs.fun = Math.min(1, p.needs.fun + 0.12);
@@ -954,6 +998,20 @@ K.speechAct = function (W, sp, ls, cv) {
   if (emoWord && emoWord !== 'love') push(3, ['me', emoWord], te === 'joy' || te === 'wonder' ? '!' : '.', function (r) { if (r.ok[emoWord]) ls.om.estMood = K.lerp(ls.om.estMood, K.mood(sp), 0.6); });
   if (sp.om.aff > 0.35) push(2 + sp.om.aff * 2, ['you', 'good'], '!', function (r) { if (r.ok.good) { ls.om.aff = K.clamp(ls.om.aff + 0.04, -1, 1); K.feel(ls, 'joy', 0.15); ls.convoGot = (ls.convoGot || 0) + 1; } });
   if (sp.om.aff > 0.6) push(1 + sp.om.aff * 2, ['me', 'love', 'you'], '.', function (r) { if (r.ok.love) { ls.om.aff = K.clamp(ls.om.aff + 0.06, -1, 1); K.feel(ls, 'love', 0.25); if (!W.saidLove) { W.saidLove = 1; K.log(W, K.nameOf(W, sp) + ' told ' + K.nameOf(W, ls) + ' something new. The words mean love.', 'love', sp.idn); if (K.onBig) K.onBig('love', sp); } } });
+  // the bigger words, once there is something to say with them
+  var st0 = K.seasonOf(W.t), wn = W.weather.k;
+  if (sp.needs.food < 0.5) push(1.5, ['want', 'eat'], '.');
+  if (wn === 'rain' || wn === 'storm') push(2, ['rain'].concat(K.chance(0.5) ? ['many'] : ['bad']), '!');
+  if (sp.home) push(1.2, K.chance(0.5) ? ['home', 'good'] : ['come', 'home'], '.');
+  if (sp.recipes.plant && st0 < 2) push(1.2, ['new', 'grow'], '!');
+  if (sp.inv.some(function (it) { return K.hasTag(it.id, 'decor'); }) || sp.worn.length) push(1.6, ['look', 'pretty'], '!');
+  if (sp.needs.fun < 0.4) push(1.8, ['you', 'me', 'play'], '?');
+  if (sp.needs.health < 0.6) push(2, ['me', 'hurt'], '.');
+  if (sp.amb && sp.amb.rid) { var gr = K.RID[sp.amb.rid], gc = gr.out && gr.out.s ? 's_' + gr.out.s : typeof gr.out === 'string' ? gr.out : null; if (gc) push(3, ['me', 'want', 'make', gc], '.', function (r) { if (r.ok[gc] || r.ok.make) gr.serves.forEach(function (d) { K.want(ls, d, 0.06); }); }); }
+  if (sp.amb && sp.amb.work) push(3, ['together', 'make', 'stone', 'many'], '!');
+  if (sp.known.isletVisited) push(1.2, ['island', 'there', 'look'], '.');
+  if (W.answer) push(3, ['fire', 'there', 'wonder', 'you', 'look'], '!');
+  if (cv.kind === 'story') { var tale = K.wpick(sp.eps.filter(function (e) { return e.subj; }), function (e) { return e.s + 0.1; }); push(9, tale && tale.v < 0 ? ['me', 'scared', 'night'] : K.pick([['look', 'me', 'wonder'], ['you', 'me', 'together', 'happy'], ['sky', 'many', 'wonder'], ['me', 'home', 'love']]), '.'); }
   if (cv.kind === 'comfort') push(10, ['you', 'sad', 'me', 'together'], '.', function () { K.feel(ls, 'love', 0.15); ls.em.sad *= 0.6; ls.em.lonely *= 0.4; });
   // food news
   var news = K.foodNews(W, sp);

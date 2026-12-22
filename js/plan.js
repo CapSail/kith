@@ -12,14 +12,14 @@ K.idsFor = function (spec) {
   return out;
 };
 K.sameLand = function (W, x1, y1, x2, y2) { return K.onIslet(W, Math.round(x1), Math.round(y1)) === K.onIslet(W, Math.round(x2), Math.round(y2)); };
-K.simOf = function (a) { var inv = {}; a.inv.forEach(function (it) { inv[it.id] = (inv[it.id] || 0) + 1; }); return { inv: inv, x: a.x, y: a.y, budget: 400 }; };
-K.simClone = function (s) { return { inv: Object.assign({}, s.inv), x: s.x, y: s.y, budget: s.budget, last: s.last }; };
-K.simCommit = function (dst, src) { dst.inv = src.inv; dst.x = src.x; dst.y = src.y; dst.budget = src.budget; dst.last = src.last; };
+K.simOf = function (a) { var inv = {}; a.inv.forEach(function (it) { inv[it.id] = (inv[it.id] || 0) + 1; }); return { inv: inv, x: a.x, y: a.y, budget: 400, used: {} }; };
+K.simClone = function (s) { return { inv: Object.assign({}, s.inv), x: s.x, y: s.y, budget: s.budget, last: s.last, used: Object.assign({}, s.used) }; };
+K.simCommit = function (dst, src) { dst.inv = src.inv; dst.x = src.x; dst.y = src.y; dst.budget = src.budget; dst.last = src.last; dst.used = src.used; };
 K.simHasTool = function (sim, spec) { for (var id in sim.inv) if (sim.inv[id] > 0 && K.isTool(id, spec)) return id; return null; };
 
 // nearest believed place to gather item `id` from object kind k
 K.nearestSource = function (W, a, k, s, sim) {
-  var best = null, bd = 1e9;
+  var best = null, bd = 1e9, used = sim.used || {};
   if (k === 't_sand' || k === 't_clay') {
     var tt = k === 't_sand' ? K.T.SAND : K.T.CLAY;
     for (var i = 0; i < W.ter.length; i++) {
@@ -32,8 +32,9 @@ K.nearestSource = function (W, a, k, s, sim) {
   }
   for (var key in a.bm) {
     var b = a.bm[key]; if (b.k !== k) continue;
-    if (s.r === 'f' && b.f < 1) continue;
-    if (s.r === 'n' && b.n < 1) continue;
+    if (s.r === 'f' && b.f - (used[key + 'f'] || 0) < 1) continue; // don't plan to pick the same berry twice
+    if (s.r === 'n' && b.n - (used[key + 'n'] || 0) < 1) continue;
+    if (used[key + 'x']) continue;
     var i2 = +key, x2 = i2 % W.w, y2 = (i2 / W.w) | 0;
     if (!K.sameLand(W, x2, y2, sim.x, sim.y)) continue;
     if (a.bad && a.bad[i2] && W.t - a.bad[i2] < 400) continue;
@@ -57,6 +58,7 @@ K.obtain = function (W, a, spec, sim, depth, opts) {
     var gl = a.bmG[gk]; if (!gl) continue;
     for (var j = 0; j < gl.length; j++) {
       if (!K.matches(gl[j], spec) || !ok(gl[j])) continue;
+      if ((sim.used['g' + gk + gl[j]] || 0) >= gl.filter(function (q) { return q === gl[j]; }).length) continue;
       var gi = +gk, gx = gi % W.w, gy = (gi / W.w) | 0;
       if (!K.sameLand(W, gx, gy, sim.x, sim.y)) continue;
       var gd = K.dist(gx, gy, sim.x, sim.y);
@@ -67,7 +69,7 @@ K.obtain = function (W, a, spec, sim, depth, opts) {
   // stores
   for (var sid in a.bmS) {
     var bs = a.bmS[sid]; if (!bs.n) continue;
-    var hit = bs.n.find(function (q) { return K.matches(q, spec) && ok(q); });
+    var hit = bs.n.find(function (q) { return K.matches(q, spec) && ok(q) && (sim.used['s' + sid + q] || 0) < bs.n.filter(function (z) { return z === q; }).length; });
     if (hit && K.sameLand(W, bs.x, bs.y, sim.x, sim.y)) cands.push({ cost: K.dist(bs.x, bs.y, sim.x, sim.y) + 3, kind: 'store', sid: +sid, x: bs.x, y: bs.y, id: hit });
   }
   // nature
@@ -91,15 +93,30 @@ K.obtain = function (W, a, spec, sim, depth, opts) {
     if (depth >= 3 && r.in.length > 1) continue;
     cands.push({ cost: 20 + r.in.length * 8 + depth * 6, kind: 'recipe', rid: rid, outs: match });
   }
+  // a vessel can be filled, if they have or can get one
+  [['pot_water', 'pot', true], ['bowl_water', 'bowl', true], ['pot_seawater', 'pot', false]].forEach(function (v) {
+    if (!K.matches(v[0], spec) || !ok(v[0]) || depth > 3) return;
+    if (!sim.inv[v[1]] && !a.recipes[v[1] === 'pot' ? 'fire_pot' : 'bowl']) return;
+    if (!v[2] && !a.known.items.pot_seawater) return;
+    var wt = K.waterTiles(W, a, v[2]); if (wt) cands.push({ cost: 12 + wt.d + (sim.inv[v[1]] ? 0 : 30), kind: 'fill', id: v[0], from: v[1], x: wt.x, y: wt.y });
+  });
+  // and some things only come from animals
+  if (depth < 4) ['hide', 'meat_raw', 'bone', 'fish_raw'].forEach(function (id) {
+    if (!K.matches(id, spec) || !ok(id)) return;
+    var fish = id === 'fish_raw', b = a.beasts[fish ? 'fish' : 'rabbit'];
+    if (!b || !(K.bestTool(a, fish ? 'fish' : 'hunt') > 0) || (!fish && W.t - b.t > K.DAY * 1.5)) return;
+    if (!K.sameLand(W, b.x, b.y, sim.x, sim.y)) return;
+    cands.push({ cost: 45 + K.dist(b.x, b.y, sim.x, sim.y), kind: 'catch', id: id, fish: fish });
+  });
   cands.sort(function (p, q) { return p.cost - q.cost; });
   for (var ci = 0; ci < Math.min(cands.length, 4); ci++) {
     var cd = cands[ci], s2 = K.simClone(sim), steps = null;
     if (cd.kind === 'ground') {
       steps = [{ a: 'go', x: cd.x, y: cd.y, adj: !K.walkable(W, cd.x, cd.y) }, { a: 'take', x: cd.x, y: cd.y, i: cd.id }];
-      s2.x = cd.x; s2.y = cd.y; s2.last = cd.id;
+      s2.x = cd.x; s2.y = cd.y; s2.last = cd.id; var gu = 'g' + (cd.y * W.w + cd.x) + cd.id; s2.used[gu] = (s2.used[gu] || 0) + 1;
     } else if (cd.kind === 'store') {
       steps = [{ a: 'go', x: cd.x, y: cd.y, adj: true }, { a: 'retrieve', sid: cd.sid, i: cd.id }];
-      s2.x = cd.x; s2.y = cd.y; s2.last = cd.id;
+      s2.x = cd.x; s2.y = cd.y; s2.last = cd.id; var su = 's' + cd.sid + cd.id; s2.used[su] = (s2.used[su] || 0) + 1;
     } else if (cd.kind === 'src') {
       steps = [];
       if (cd.s.tool) {
@@ -113,7 +130,14 @@ K.obtain = function (W, a, spec, sim, depth, opts) {
       }
       steps.push({ a: 'go', x: cd.x, y: cd.y, adj: true });
       steps.push({ a: 'gather', x: cd.x, y: cd.y, k: cd.k, i: cd.id });
+      s2.x = cd.x; s2.y = cd.y; s2.last = cd.id; if (!cd.s.inf) { var uk = (cd.y * W.w + cd.x) + (cd.s.r || 'x'); s2.used[uk] = (s2.used[uk] || 0) + 1; }
+    } else if (cd.kind === 'fill') {
+      steps = K.obtain(W, a, cd.from, s2, depth + 1); if (!steps) continue;
+      steps = steps.concat([{ a: 'go', x: cd.x, y: cd.y, adj: true }, { a: 'fill', x: cd.x, y: cd.y }]);
       s2.x = cd.x; s2.y = cd.y; s2.last = cd.id;
+    } else if (cd.kind === 'catch') {
+      if (cd.fish) { steps = K.planFish(W, a); if (!steps) continue; } else steps = [{ a: 'hunt', k: 'rabbit' }];
+      s2.last = cd.id;
     } else if (cd.kind === 'recipe') {
       steps = K.planRecipe(W, a, K.RID[cd.rid], s2, depth + 1, { want: cd.outs });
       if (!steps) continue;
@@ -140,10 +164,21 @@ K.findStation = function (W, a, st, sim) {
     if (!def.station || def.station.indexOf(st) < 0) continue;
     var real = W.structs.find(function (q) { return q.id === +sid; });
     if (!real) continue;
-    if ((s.type === 'fire' || s.type === 'kiln') && !(real.fuel > 0.05)) continue;
+    if ((s.type === 'fire' || s.type === 'kiln') && !(real.fuel > 0.12)) continue;
     if (!K.sameLand(W, s.x, s.y, sim.x, sim.y)) continue;
     var d = K.dist(s.x, s.y, sim.x, sim.y); if (d < bd) { bd = d; best = real; }
   }
+  return best;
+};
+K.coldStation = function (W, a, st, sim) {
+  if (!K.canLight(a)) return null;
+  var best = null, bd = 1e9;
+  W.structs.forEach(function (s) {
+    var def = K.STRUCTS[s.type];
+    if (!a.bmS[s.id] || !def.station || def.station.indexOf(st) < 0 || !(s.type === 'fire' || s.type === 'kiln') || s.fuel > 0.12) return;
+    if (!K.sameLand(W, s.x, s.y, sim.x, sim.y)) return;
+    var d = K.dist(s.x, s.y, sim.x, sim.y); if (d < bd) { bd = d; best = s; }
+  });
   return best;
 };
 K.allowedFor = function (a, r, spec) {
@@ -169,6 +204,7 @@ K.planRecipe = function (W, a, r, sim, depth, opts) {
       if (r.id === 'knap' && opts.want) { var f2 = filt; filt = function (id) { return (opts.want.indexOf('obsidian_blade') >= 0 ? id === 'obsidian' || id === 'flint' : id === 'flint') && (!f2 || f2(id)); }; }
       var s = K.obtain(W, a, spec, sim, depth, { filter: filt });
       if (!s) { if (!a.missingFor) a.missingFor = spec; return null; }
+      if (r.id === 'cook' && sim.last) { opts = Object.assign({}, opts, { ids: [sim.last], want: [K.ITEMS[sim.last].cooks] }); }
       steps = steps.concat(s);
     }
   }
@@ -179,7 +215,12 @@ K.planRecipe = function (W, a, r, sim, depth, opts) {
   }
   var site = null;
   if (r.st) {
-    var st = K.findStation(W, a, r.st, sim);
+    var st = K.findStation(W, a, r.st, sim), cold = st ? null : K.coldStation(W, a, r.st, sim);
+    if (!st && cold && depth < 4) { // it is there, only cold: bring wood and light it again
+      var wood = null, tin = K.obtain(W, a, 'tinder', sim, depth + 1);
+      if (tin) wood = K.obtain(W, a, 'fuel', sim, depth + 1, { filter: function (id) { return id === 'stick' || id === 'log' || id === 'charcoal'; } });
+      if (tin && wood) { steps = steps.concat(tin, wood, [{ a: 'go', x: cold.x, y: cold.y, adj: true }, { a: 'relight', sid: cold.id, feed: 1 }]); sim.x = cold.x; sim.y = cold.y; st = cold; }
+    }
     if (!st) {
       if (r.st === 'fire' && depth < 3) {
         var fr = a.recipes.campfire ? K.RID.campfire : a.recipes.campfire_ember ? K.RID.campfire_ember : null;
@@ -306,9 +347,9 @@ K.makePlan = function (W, a, g) {
         steps = steps.concat(st);
       }
       if (!steps.length) return null;
-      var cache = W.structs.find(function (s) { return s.type === 'cache' && a.bmS[s.id]; });
+      var cache = W.structs.find(function (s) { return s.type === 'cache' && a.bmS[s.id] && K.sameLand(W, s.x, s.y, a.x, a.y); });
       var spot = cache ? { x: cache.x, y: cache.y } : a.home;
-      if (!spot) return null;
+      if (!spot || !K.sameLand(W, spot.x, spot.y, a.x, a.y)) return null;
       return steps.concat([{ a: 'go', x: spot.x, y: spot.y, adj: !!cache }, { a: 'store', sid: cache ? cache.id : null }]);
     case 'music': return [{ a: 'play', i: g.data, dur: 160 }];
     case 'cookdish':
@@ -329,7 +370,9 @@ K.makePlan = function (W, a, g) {
       return steps;
     case 'pray':
       var sh = W.structs.find(function (s) { return s.type === 'shrine'; }); if (!sh) return null;
-      return [{ a: 'go', x: sh.x, y: sh.y, adj: true }, { a: 'offer', sid: sh.id }];
+      var bring = K.offering(a) ? [] : K.obtain(W, a, 'flower', sim, 2) || K.obtain(W, a, 'shell', K.simOf(a), 2);
+      if (!bring) { a.cool.pray = W.t + K.DAY * 0.4; return null; }
+      return bring.concat([{ a: 'go', x: sh.x, y: sh.y, adj: true }, { a: 'offer', sid: sh.id }]);
     case 'snare':
       var sn = W.structs.find(function (s) { return s.type === 'snare' && a.bmS[s.id] && a.bmS[s.id].caught; }); if (!sn) return null;
       return [{ a: 'go', x: sn.x, y: sn.y, adj: true }, { a: 'snare', sid: sn.id }];
@@ -351,7 +394,7 @@ K.makePlan = function (W, a, g) {
       }
       return [{ a: 'wait', dur: 40 }];
   }
-  return null;
+  return K.lifePlan(W, a, g);
 };
 K.toolDesire = function (tool) { return { cut: 'cut', chop: 'chop', dig: 'dig', hammer: 'cut', smoke: 'smoke', firestarter: 'warmth', hunt: 'hunt', fish: 'fish' }[tool] || tool; };
 
@@ -458,7 +501,7 @@ K.planSleep = function (W, a) {
   var other = K.findOther(W, a);
   var spot = spots.find(function (s) { return !other || !other.asleep || other.sleepAt !== s.id || s.type === 'hut'; });
   if (spot) return [{ a: 'go', x: spot.x, y: spot.y }, { a: 'sleep', sid: spot.id }];
-  var fire = W.structs.find(function (s) { return K.isLit(s) && a.bmS[s.id] && K.dist(s.x, s.y, hx, hy) < 8; });
+  var fire = W.structs.find(function (s) { return K.isLit(s) && a.bmS[s.id] && K.dist(s.x, s.y, hx, hy) < 8 && K.sameLand(W, s.x, s.y, a.x, a.y); });
   if (fire) {
     var t = K.freeTileNear(W, fire.x + (a.idn ? 1 : -1), fire.y, 2);
     if (t) return [{ a: 'go', x: t[0], y: t[1] }, { a: 'sleep' }];
@@ -525,6 +568,33 @@ K.planExplore = function (W, a, forFood) {
   if (!forFood) K.think(a, 'goal_explore', { x: 'the ' + K.zoneName(W, best.x, best.y) });
   return [{ a: 'go', x: best.x, y: best.y, adj: !K.walkable(W, best.x, best.y), explore: 1 }, { a: 'look', dur: 30 }];
 };
+// what does this new edge, this heavy thing, do to the world? try it on something
+K.probes = function (W, a) {
+  var out = [];
+  for (var k in a.known.kinds) (K.SOURCES[k] || []).forEach(function (s) {
+    if (!s.tool || s.sting || a.known.src[k + '>' + s.i] || a.known.items[s.i] && k !== 'copper_vein' && s.i !== 'log' && K.hash2(s.i.length, k.length) > 0.5) return;
+    if ((k === 'obsidian' || k === 'oysters') !== !!a.onIslet) return;
+    out.push({ k: k, s: s });
+  });
+  return out;
+};
+K.planProbe = function (W, a, item) {
+  var best = null, bd = 1e9;
+  K.probes(W, a).forEach(function (p) {
+    if (item && p.s.i !== item) return;
+    var own = K.hasTool(a, p.s.tool); if (!own && !(item && K.canGet(a, p.s.tool))) return;
+    var loc = K.nearestSource(W, a, p.k, p.s, { x: a.x, y: a.y, used: {} }); if (!loc) return;
+    if (loc.d < bd) { bd = loc.d; best = { p: p, loc: loc }; }
+  });
+  if (!best) return null;
+  var pre = K.obtainTool(W, a, best.p.s.tool, K.simOf(a), 0); if (!pre) return null;
+  K.think(a, 'probe', { x: K.OBJ_NAMES[best.p.k] || best.p.k });
+  return pre.concat([{ a: 'go', x: best.loc.x, y: best.loc.y, adj: true }, { a: 'gather', x: best.loc.x, y: best.loc.y, k: best.p.k, i: best.p.s.i }]);
+};
+K.planSeawater = function (W, a) {
+  var st = K.obtain(W, a, 'pot', K.simOf(a), 0, { filter: function (id) { return id === 'pot'; } }), w = st && K.waterTiles(W, a, false); if (!w) return null;
+  return st.concat([{ a: 'go', x: w.x, y: w.y, adj: true }, { a: 'fill', x: w.x, y: w.y }]);
+};
 K.planCollect = function (W, a) {
   var best = null, bs = -1e9, focus = K.focusDesire(a), ftags = focus ? K.DESIRE_TAGS[focus] || [] : [];
   for (var key in a.bm) {
@@ -544,19 +614,22 @@ K.planCollect = function (W, a) {
       if (sc > bs) { bs = sc; best = { x: x, y: y, k: b.k, i: s.i }; }
     });
   }
+  if (!a.known.items.pot_seawater && K.invFind(a, 'pot') && a.seen && K.chance(0.35)) { // what if I fill it with the big water?
+    var sw = K.waterTiles(W, a, false); if (sw && sw.d < 16) return [{ a: 'go', x: sw.x, y: sw.y, adj: true }, { a: 'fill', x: sw.x, y: sw.y }];
+  }
   if (!best || bs < -2) return null;
   K.think(a, 'goal_collect', { x: K.iname(best.i) });
   return [{ a: 'go', x: best.x, y: best.y, adj: true }, { a: 'gather', x: best.x, y: best.y, k: best.k, i: best.i }];
 };
 K.planSail = function (W, a, back) {
   var raft = W.structs.find(function (s) { return s.type === 'raft' && K.sameLand(W, s.x, s.y, a.x, a.y); });
-  if (!raft) { if (back) { a.stranded = true; } return back ? [{ a: 'rest', dur: 200 }] : null; }
+  if (!raft) return null;
   var steps = [];
   if (!K.invFind(a, 'paddle')) {
     var sim = K.simOf(a);
     var ps = a.recipes.paddle ? K.planRecipe(W, a, K.RID.paddle, sim, 0) : null;
-    if (!ps) return null;
-    steps = ps;
+    if (!ps && !back) return null;
+    steps = ps || []; // with nothing else, hands will do
   }
   steps.push({ a: 'go', x: raft.x, y: raft.y, adj: true });
   steps.push({ a: 'sail', sid: raft.id, back: back });
@@ -598,6 +671,8 @@ K.planExperiment = function (W, a) {
   a.ideas = a.ideas.filter(function (idea) { return idea.ids && idea.ids.length; });
   a.ideas.forEach(function (idea) { idea.ids.forEach(function (id) { if (kinds.indexOf(id) < 0 && extra.indexOf(id) < 0 && a.known.items[id]) extra.push(id); }); });
   kinds = kinds.concat(K.shuffle(extra).slice(0, Math.max(0, 11 - kinds.length)));
+  var first = []; a.ideas.slice(-4).forEach(function (idea) { if (idea.ids.every(function (id) { return a.known.items[id]; })) idea.ids.forEach(function (id) { if (first.indexOf(id) < 0) first.push(id); }); });
+  kinds = first.concat(kinds.filter(function (id) { return first.indexOf(id) < 0; })).slice(0, 11); // what they have been turning over comes first
   if (!kinds.length) return null;
   var stations = [null];
   ['fire', 'kiln', 'quern', 'rack'].forEach(function (st) { if (K.findStation(W, a, st, sim)) stations.push(st); });
@@ -605,12 +680,13 @@ K.planExperiment = function (W, a) {
   var combos = [];
   var consider = function (ids, st) {
     var key = K.comboKey(ids, st);
-    if (a.tried[key]) return;
-    var r = K.matchRecipe(ids, st ? [st] : []);
+    var r = K.matchRecipe(ids, st ? [st] : [], a.recipes);
     if (r && a.recipes[r.id]) return;
     if (r && r.needSky) r = null;
+    if (a.tried[key] && !r) return; // things that made something once may make something else
     var s = K.hunchOf(a, ids, st) * 0.8;
     if (r) {
+      if (a.amb && a.amb.next === r.id) s += 0.7;
       var rel = 0; r.serves.forEach(function (d) { rel = Math.max(rel, a.desires[d] || 0); });
       s += 0.55 + 0.75 * a.traits.iq + rel * 0.9 - r.tier * 0.12;
     }

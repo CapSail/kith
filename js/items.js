@@ -105,6 +105,11 @@ I('crown', 'flower crown', 'decor wear gift', { icon: ['crown', '#e8607e', '#4f8
 I('necklace', 'necklace', 'decor wear art', { icon: ['necklace', '#c9a66b', '#f3d9cb'], val: 6 });
 I('carving', 'carving', 'decor art', { icon: ['carving', '#b08a5a'], val: 6 });
 I('painted_stone', 'painted stone', 'decor art', { icon: ['stone', '#9aa0a6', '#d94a6a'], val: 6 });
+I('bottle', 'blue bottle', 'decor shiny', { icon: ['bottle', '#4a8fd8', '#bfe4ff'], val: 14 });
+I('figurine', 'clay pair', 'decor', { icon: ['figurine', '#c98a5a', '#e8b888'], val: 14 });
+I('marked_shell', 'marked shell', 'decor', { icon: ['mshell', '#f3e6d4', '#6a4a3a'], val: 14 });
+I('star_seed', 'strange seed', '', { icon: ['nut', '#6a5ad0'], val: 14 });
+I('starfruit', 'starfruit', 'food fruit seed', { icon: ['star', '#ffd86a', '#fff4c0'], food: .3, water: .1, joy: 1 });
 I('dish', 'dish', 'food cooked', { icon: ['dishb', '#c98a4a', '#5f9e4a'], food: .3, joy: .6, spoil: 2 });
 
 K.def = function (id) { return K.ITEMS[id]; };
@@ -165,6 +170,7 @@ K.SOURCES = {
   ruin: [{ i: 'relic', r: 'f', tm: 60, obv: 1 }],
   stump: [{ i: 'stick', r: 'n', tm: 14, obv: 1 }],
   burning: [{ i: 'ember', r: 'n', tm: 10, obv: 1 }],
+  tree_star: [{ i: 'starfruit', r: 'f', tm: 20, obv: 1 }],
   sapling: [],
   t_sand: [{ i: 'sand', tm: 8, obv: 1, inf: 1 }],
   t_clay: [{ i: 'clay', tm: 30, obv: 1, inf: 1, fast: 'dig' }]
@@ -174,7 +180,7 @@ K.OBJ_NAMES = {
   tallgrass: 'tall grass', reeds: 'reeds', grain: 'wild grain', flowers: 'flowers', herb_mint: 'mint', herb_yarrow: 'yarrow', mushroom: 'brown mushrooms', mushroom_spot: 'spotted mushrooms',
   vines: 'vines', stones: 'loose stones', rock_big: 'boulder', flint_node: 'flint nodules', copper_vein: 'green-veined rock', obsidian: 'black glassy rock', shells: 'shells',
   driftwood: 'driftwood', seaweed: 'seaweed', nest: 'bird nest', beehive: 'wild bees', oysters: 'oyster bed', glowcap: 'glowcaps', ruin: 'old standing stone', stump: 'stump',
-  burning: 'burning tree', sapling: 'sapling', t_sand: 'sand', t_clay: 'clay bank'
+  tree_star: 'star tree', burning: 'burning tree', sapling: 'sapling', t_sand: 'sand', t_clay: 'clay bank'
 };
 // blocking objects: can't stand on them
 K.BLOCKS = { rock_big: 1, copper_vein: 1, obsidian: 1, ruin: 1 };
@@ -182,7 +188,7 @@ K.BLOCKS = { rock_big: 1, copper_vein: 1, obsidian: 1, ruin: 1 };
 K.REGROW = {
   tree_oak: [4, 3, .5, [0, .2, 1.2, 0]], tree_pine: [4, 2, .5, [.3, .4, .3, .1]], tree_fruit: [3, 5, .4, [.4, 1, 1.4, 0]], tree_palm: [3, 3, .4, [.5, .6, .5, .7]],
   bush_red: [2, 6, .3, [1, 1.6, 1.1, 0]], bush_blue: [2, 6, .3, [.9, 1.5, 1.2, 0]], bush_gold: [2, 6, .3, [1.1, 1.5, .9, 0]],
-  tallgrass: [3, 0, .5, null], reeds: [3, 0, .5, null], grain: [2, 4, .4, [.4, .9, 1.3, 0]], flowers: [2, 0, .3, null],
+  tree_star: [0, 5, 0, [.7, 1, 1, .5]], tallgrass: [3, 0, .5, null], reeds: [3, 0, .5, null], grain: [2, 4, .4, [.4, .9, 1.3, 0]], flowers: [2, 0, .3, null],
   herb_mint: [2, 0, .25, null], herb_yarrow: [2, 0, .25, null], vines: [3, 0, .4, null], rock_big: [3, 0, .2, null], flint_node: [3, 0, .15, null],
   copper_vein: [4, 0, .1, null], obsidian: [3, 0, .15, null], seaweed: [2, 0, .4, null], nest: [2, 2, .2, [.9, .4, .1, 0]], beehive: [0, 2, 0, [.2, .6, .4, 0]],
   oysters: [2, 1, .2, [.1, .1, .1, .1]], glowcap: [2, 0, .3, null], stump: [1, 0, .1, null], stones: [2, 0, .03, null]
@@ -269,7 +275,10 @@ K.STRUCTS = {
   bench: { name: 'bench', beauty: 1 },
   chime: { name: 'wind chime', beauty: 2 },
   shrine: { name: 'sky stones', beauty: 1 },
-  decor: { name: 'keepsake', beauty: 2 }
+  decor: { name: 'keepsake', beauty: 2 },
+  work: { name: 'great work', beauty: 3 },
+  snowman: { name: 'snow person', beauty: 1 },
+  sandcastle: { name: 'little sand house', beauty: 1 }
 };
 
 // Desires: needs that wanting a made thing can answer, and which kinds of things feel related (directed curiosity)
@@ -303,15 +312,18 @@ K.DESIRE_TAGS = {
 
 // Exactly which recipe, if any, a set of item ids (plus nearby stations) makes. Experiments use this.
 // Rule: every spec (inputs and tools) is met by some chosen item, and every chosen item is used.
-K.matchRecipe = function (ids, stations) {
+// Some sets of things make more than one thing (sticks and cord: a fire drill, a snare, a rack).
+// `known` holds the recipes this person already has, so a new one is found behind an old one.
+K.matchRecipe = function (ids, stations, known) {
+  var old = null;
   for (var i = 0; i < K.RECIPES.length; i++) {
     var r = K.RECIPES[i];
     if (r.st && stations.indexOf(r.st) < 0) continue;
     var specs = r.in.map(function (x) { return x.t; }).concat(r.tool);
     if (specs.length !== ids.length) continue;
-    if (K._assign(specs, ids.slice(), r)) return r;
+    if (K._assign(specs, ids.slice(), r)) { if (!known || !known[r.id]) return r; old = old || r; }
   }
-  return null;
+  return old;
 };
 K._assign = function (specs, ids, r) {
   if (!specs.length) return !ids.length;

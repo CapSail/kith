@@ -4,12 +4,15 @@
 // people strong in that trait favour it.
 
 K.VOICE = {
-  goal_drink: ['So thirsty. Water at {x}.', 'My mouth is dry. {x}.', 'Water first, then everything else.', 'N:If I don\'t drink soon I\'ll fall over.', 'Heading for water.'],
-  goal_eat: ['My belly is hollow. {x}.', 'Food. {x}.', 'Hungry again. {x}.', 'C:I should eat before it gets bad.', 'N:Hungry... what if there\'s nothing left?', 'Something to eat: {x}.'],
+  probe: ['What does this do to {x}?', 'O:If I hit {x} with this... what happens?', 'I wonder what\'s inside {x}.', 'C:Let me see if this works on {x}.'],
+  probe_yes: ['{x}! It was inside {y} all along.', 'So that\'s how you get {x}.', 'O:{x}, out of {y}! What else is hiding in things?'],
+  goal_fetch: ['It fell over there. I have to see it.', 'What came down? I\'m going to look.'],
+  goal_drink: ['So thirsty. Water at {x}.', 'My mouth is dry. {x} isn\'t far.', 'I can almost taste it already.', 'A long cool drink. That\'s all I want.', 'E:Water! Then everything else.', 'O:The water moves even when nobody is looking.', 'My tongue feels like bark.', 'Water first, then everything else.', 'N:If I don\'t drink soon I\'ll fall over.', 'Heading for water.'],
+  goal_eat: ['My belly is hollow. {x}.', 'My belly is talking to me again.', '{x}. That will do.', 'E:Time to eat!', 'O:I wonder who first dared to eat {x}. Oh. It was us.', 'A:I\'ll eat, and leave some.', '{x}, and then back to things.', 'Food. {x}.', 'Something in me is growling.', 'Hungry again. {x}.', 'C:I should eat before it gets bad.', 'N:Hungry... what if there\'s nothing left?', 'Something to eat: {x}.'],
   goal_eat_unknown: ['I don\'t know what\'s safe here. I\'ll look.', 'Nothing I trust to eat. Time to search.'],
-  goal_sleep: ['My eyes keep closing.', 'Time to sleep.', 'So tired. {x}.', 'N:The dark again. Sleep fast and it\'s over.', 'O:I wonder what I\'ll dream.'],
+  goal_sleep: ['My eyes keep closing.', 'Time to sleep.', 'Everything can wait until morning.', 'N:The dark again. Sleep fast and it\'s over.', 'O:I wonder what I\'ll dream.'],
   goal_warm: ['Cold. So cold. {x}.', 'I need warmth.', 'My hands are numb.', 'N:This cold frightens me.'],
-  goal_heal: ['I feel wrong inside. {x}.', 'I need to get better.'],
+  goal_heal: ['I feel wrong inside.', 'I need to get better.'],
   goal_explore: ['What\'s past {x}?', 'O:I have to see what\'s over there.', 'I haven\'t been that way yet.', 'Let\'s see the rest of this place.', 'C:I should learn this island properly.'],
   goal_experiment: ['What if {x}?', 'O:I wonder what happens if I put {x} together.', 'Let me try something: {x}.', 'My hands want to make something. {x}?', 'There has to be more to {x}.'],
   goal_experiment_focus: ['There must be a way to {x}. Maybe {y}?', 'I keep thinking about {x}. {y}?', 'C:If I could {x}, everything would be easier. {y}?'],
@@ -41,22 +44,22 @@ K.VOICE = {
   handled_new: ['So this is {x}. {y}', 'I\'m holding {x}. {y}', '{x}: {y}'],
   discovery: ['It worked! {x}!', 'I made {x}! I didn\'t know I could.', 'O:Oh! {x}! What else is possible?', 'Look what I did. {x}.'],
   discovery_struct: ['I built {x}!', 'A {x}, made with my own hands.'],
-  experiment_fail: ['Nothing. {x} doesn\'t do anything.', 'No, not like that.', 'Hm. {x}, nothing.', 'N:That was stupid.', 'O:Not that. Something else then.', 'That\'s not it.'],
+  experiment_fail: ['Nothing. {x} doesn\'t do anything.', 'No, not like that.', 'Hm. {x}, nothing.', 'N:That was stupid.', 'Hmph.', 'C:Now I know one more way it doesn\'t work.', 'E:Ha! Nothing at all.', 'O:Not that. Something else then.', 'That\'s not it.'],
   insight_general: ['Wait — it doesn\'t have to be {x}. Anything like it works.', 'I see now: the trick isn\'t {x} itself, it\'s what {x} is like.'],
   learned_watch: ['I saw how {x} did it: {y}.', 'So that\'s how you {y}. I watched {x}.'],
   learned_taught: ['{x} showed me how to {y}!', 'I understand now. {x} taught me to {y}.'],
   sick: ['My stomach... something I ate. {x}?', 'I feel terrible. It must have been the {x}.', 'N:I\'m sick. Was it the {x}? I\'ll never eat that again.'],
-  ate_good: ['Mm. {x}.', '{x}. Good.', 'That {x} was good.', 'Filling.'],
+  ate_good: ['Better.', 'There. The hollow is gone.', 'Sweet enough.', 'Mm. {x}.', '{x}. Good.', 'That {x} was good.', 'Filling.'],
   ate_fav: ['{x}! My favourite.', 'Nothing beats {x}.'],
   ate_bad: ['Ugh. {x}.', 'Not nice, that {x}.', 'I\'d rather not eat {x} again.'],
   spoiled: ['My {x} went bad.', 'The {x} rotted. Waste.'],
   stung: ['Ow! OW! The bees!', 'Stung! They don\'t want me near.', 'N:Never again. Those bees.'],
-  cold: ['I\'m freezing.', 'The cold is in my bones.'],
-  rained_on: ['Soaked through.', 'This rain gets into everything.', 'N:Wet and cold and miserable.'],
-  slept_well: ['I slept well.', 'Morning. I feel good.', 'E:A new day!'],
+  cold: ['My teeth won\'t stay still.', 'I can see my breath.', 'I\'m freezing.', 'The cold is in my bones.'],
+  rained_on: ['The sky is leaking again.', 'O:Every drop makes its own little ring.', 'Soaked through.', 'This rain gets into everything.', 'N:Wet and cold and miserable.'],
+  slept_well: ['The light woke me gently.', 'O:Where do I go when I sleep?', 'I slept well.', 'Morning. I feel good.', 'E:A new day!'],
   slept_badly: ['I barely slept.', 'The ground is hard. My back hurts.', 'Cold all night.'],
   fire_seen: ['FIRE! The sky set a tree on fire!', 'The tree is burning... it\'s warm, and terrible.', 'O:The burning tree. Light and heat in one.'],
-  fire_out: ['The fire died.', 'Our fire went out.'],
+  fire_out: ['Only ash now.', 'The warm thing is gone again.', 'C:I should have fed it.', 'The fire died.', 'Our fire went out.'],
   gift_seen: ['Something fell from the sky! {x}!', 'The sky dropped {x}... for us?', 'O:A gift. From up there.', 'N:Something fell from nowhere. {x}.'],
   whisper: ['A strange feeling about {x}.', 'Something in the wind... {x}.', 'I can\'t stop thinking about {x}.'],
   lonely: ['I miss {x}.', 'It\'s lonely without {x}.', 'Where are you, {x}?'],
@@ -71,7 +74,7 @@ K.VOICE = {
   plan_fail_tool: ['I can\'t do that without {x}.', 'I need {x} for this.', 'If only I had {x}.'],
   plan_fail: ['That didn\'t work out.', 'Hm. Plans change.', 'Not now, then.'],
   salty: ['Bleh! This water burns my throat!', 'Salty! I can\'t drink this.'],
-  stuck_gather: ['It\'s gone. Someone got there first.', 'Nothing left here.'],
+  stuck_gather: ['It was here before. I\'m sure of it.', 'Picked clean.', 'It\'s gone. Someone got there first.', 'Nothing left here.'],
   warned: ['{x} says the {y} is bad. I\'ll be careful.', 'So the {y} made {x} sick. Good to know.'],
   told_where: ['{x} says there\'s {y} at the {z}.', 'The {z}. {x} found {y} there.'],
   collapse: ['I can\'t... stand...', 'Everything is going dark.'],
@@ -82,6 +85,26 @@ K.VOICE = {
   admire: ['{x} is so clever.', 'A:I\'m lucky {x} is here.'],
   offering_answered: ['I gave to the sky, and the sky gave back!', 'It answered! The sky answered!'],
   mirror: ['Who is that? ...Is that me?', 'That face in the metal. It moves when I move. It\'s me!'],
+  amb_start: ['I keep thinking about {x}. I can\'t let it go.', 'One day: {x}. I want that.', 'O:What if we had {x}? Really had it?', 'C:{x}. I\'ll need to do it piece by piece.', 'A:{x}. We would both like that.'],
+  amb_idea: ['{x}... I think I see it now. For {y}.', 'Wait. {x}. That could be the way to {y}.', 'It has been turning in my head all day. {x}?'],
+  amb_done: ['I thought about {x} for so long. And here it is.', 'It\'s real. {x}. It\'s real.'],
+  amb_drop: ['Maybe not {x}. Not yet.', 'I\'ll put {x} away for now.'],
+  goal_dream: ['A little closer to {x}.', 'One more piece for {x}.', 'C:Piece by piece: {x}.', 'O:I can almost see it. {x}.'],
+  goal_work: ['Another stone. Then another.', 'It gets bigger every day.', 'C:Steady. One load at a time.', 'A:We\'re making this together.'],
+  goal_makeup: ['I don\'t like this quiet. I\'ll go to {x}.', 'A:I should say sorry to {x}.', 'It doesn\'t matter who started it.'],
+  goal_rescue: ['{x} is over there alone. I\'m going.', 'Hold on, {x}. I\'m coming across.'],
+  goal_beacon: ['Time to light the tower.', 'If anyone is out there, they\'ll see.'],
+  work_start: ['Here. This is the place for {x}.', 'Big. Bigger than us. {x}.'],
+  work_half: ['Half of it is standing already.', 'I can see what it wants to be now.'],
+  work_done: ['We made that. Us.', 'I want to stand here and look at it for a while.'],
+  ruin_end: ['They lit a fire and somebody answered. We could do that. We could build a tower.'],
+  answer: ['There\'s a light. There\'s a LIGHT. Out there!', 'Someone is out there. Someone saw us!'],
+  year: ['The light looks like that first morning.', 'It has all come round again.'],
+  heard_story: ['I like how {x} tells about {y}.', 'Every time, {x} makes {y} a bit bigger.', 'I could hear about {y} again.'],
+  quarrel: ['{x} doesn\'t listen!', 'Fine. FINE. I don\'t need {x}.', 'N:Why did I say that to {x}?', 'It was only about {y}. Why am I so cross?'],
+  rabbit_near: ['It came so close. It has such quick breath.'],
+  l_snow: ['The snow sticks together! Look!', 'It wants to be round. And then rounder.'],
+  l_stars: ['So many. Has anyone ever counted them?', 'If I lie still, I think I\'m falling up.', 'They were here before us.'],
   sky_voice: ['A voice from the sky!', 'The sky spoke to me.']
 };
 
@@ -89,10 +112,13 @@ K.think = function (a, key, vars, extra) {
   var tpls = K.VOICE[key];
   if (!tpls) return;
   var tr = a.traits, map = { O: tr.open, C: tr.consc, E: tr.extra, A: tr.agree, N: tr.neuro };
+  var recent = a.lastSaid = a.lastSaid || [];
   var tpl = K.wpick(tpls, function (s) {
+    if (recent.indexOf(s) >= 0) return 0.001; // not the same words again so soon
     var m = /^([OCEAN]):/.exec(s);
-    return m ? Math.max(0.02, (map[m[1]] - 0.45) * 3) : 0.6;
+    return m ? Math.max(0.02, (map[m[1]] - 0.45) * 2) : 0.6;
   }) || tpls[0];
+  recent.push(tpl); if (recent.length > 26) recent.shift();
   var text = tpl.replace(/^[OCEAN]:/, '');
   vars = vars || {};
   text = text.replace(/\{(\w)\}/g, function (_, k) { return vars[k] != null ? vars[k] : ''; });

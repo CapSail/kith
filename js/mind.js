@@ -60,6 +60,9 @@ K.topEmotion = function (a) {
 K.remember = function (W, a, kind, text, val, sal, extra) {
   var ep = { t: W.t, k: kind, txt: text, v: val || 0, s: sal == null ? 0.4 : sal, x: Math.round(a.x), y: Math.round(a.y) };
   if (extra) for (var q in extra) ep[q] = extra[q];
+  if (ep.core && ep.subj) for (var z = a.eps.length - 1; z >= 0; z--) if (a.eps[z].core && a.eps[z].subj === ep.subj) { // it happened again: one memory, made stronger
+    var old = a.eps[z]; old.n = (old.n || 1) + 1; old.s = Math.max(old.s, ep.s * 0.8); old.last = W.t; if (old.v < 0) old.v = Math.min(-0.3, old.v * 0.92); return old;
+  }
   a.eps.push(ep);
   if (a.eps.length > 160) {
     var low = 0;
@@ -115,8 +118,8 @@ K.bodyTick = function (W, a) {
   if (W.convo && (W.convo.a === a.idn || W.convo.b === a.idn)) n.social += 1 / 160;
   else if (near && !a.asleep) n.social += 1 / 3000;
   else n.social -= 1 / 3200;
-  n.fun -= 1 / 4200;
-  n.novelty -= 1 / 2000;
+  n.fun -= 1 / 5200;
+  n.novelty -= 1 / 5200;
   if (t % 10 === a.idn) {
     a.teff = K.effTemp(W, a);
     var comfort = K.clamp((a.teff + 4) / 17, 0, 1);
@@ -148,7 +151,7 @@ K.bodyTick = function (W, a) {
   } else if (a.down && n.health > 0.28) {
     a.down = false; a.goal = null; K.think(a, 'recover');
     n.water = Math.max(n.water, 0.35); n.food = Math.max(n.food, 0.32); n.energy = Math.max(n.energy, 0.5);
-    K.log(W, K.nameOf(W, a) + ' is back on their feet.', 'note', a.idn);
+    K.log(W, K.nameOf(W, a) + ' is back on ' + (a.look.fem ? 'her' : 'his') + ' feet.', 'note', a.idn);
   }
   // feelings fade
   for (var e in a.em) a.em[e] *= (e === 'love' ? 0.99985 : 0.9993);
@@ -319,6 +322,7 @@ K.onEvent = function (W, a, e, d) {
       a.ideas.push({ ids: ['ember', 'stick', 'stone'], why: 'fire', str: 0.8, t: W.t });
     }
   } else if (e.k === 'gift' && !a.asleep && !a.down) {
+    (a.gifts = a.gifts || []).push({ x: Math.round(e.x), y: Math.round(e.y), id: e.data.id }); if (a.gifts.length > 6) a.gifts.shift();
     K.feel(a, 'wonder', 0.6); K.feel(a, 'joy', 0.2);
     a.sky.b = K.clamp(a.sky.b + 0.22 * (1 - a.sky.b) + 0.05, 0, 1); a.sky.gifts++;
     a.emote = { k: '!', t: W.t };
@@ -383,7 +387,7 @@ K.goals = function (W, a) {
   add('sleep', sleepU, night ? 'it is night' : 'tired');
   if (n.warmth < 0.62) add('warm', urge(1 - n.warmth) * 0.95, 'cold');
   if (a.sick > 0.1 || n.health < 0.5) add('heal', (1 - n.health) * 1.8 + a.sick, 'unwell');
-  if (a.onIslet) add('return', 0.25 + (t - (a.isletT || t)) / K.DAY * 0.8 + (1 - n.water) * 1.2, 'far from home');
+  if (a.onIslet && W.structs.some(function (s) { return s.type === 'raft' && K.onIslet(W, s.x, s.y); })) add('return', 0.25 + (t - (a.isletT || t)) / K.DAY * 0.8 + (1 - n.water) * 1.2, 'far from home');
   // people
   if (other && !other.down && !a.onIslet === !other.onIslet) {
     var social = (1 - n.social) * (0.55 + tr.extra * 0.9) + a.em.lonely * 0.8 + a.om.aff * 0.15;
@@ -396,7 +400,7 @@ K.goals = function (W, a) {
     if (a.om.estMood < -0.3 && !other.asleep) add('comfort', (0.3 - a.om.estMood) * tr.agree * (0.6 + a.om.aff), oname + ' seems unhappy');
     if (other.goal && (other.goal.g === 'make' || other.goal.g === 'experiment') && other.act && other.act.k === 'craft' && K.dist(a.x, a.y, other.x, other.y) < 8 && !(a.recipes[other.act.rid]))
       add('watch', 0.55 + tr.open * 0.6, oname + ' is making something');
-    var gift = K.invFind(a, 'crown') || a.inv.find(function (it) { return it.d && it.d.art && it.d.for === other.idn; });
+    var gift = a.inv.find(function (it) { return !it.gv && (it.id === 'crown' || it.d && it.d.art && it.d.for === other.idn); });
     if (gift && a.om.aff > 0.2) add('gift', 0.9 + a.om.aff, 'a gift for ' + oname, gift);
   }
   if (other && other.down && !a.down) add('comfort', 2.5 + tr.agree, oname + ' collapsed');
@@ -420,7 +424,7 @@ K.goals = function (W, a) {
   if ((s === 2 || s === 3 || tr.consc > 0.7) && stock < 6 + (s >= 2 ? 4 : 0)) add('stock', (0.35 + tr.consc * 0.6) * (s >= 2 ? 1.4 : 0.6) * (1 - stock / 12), 'food stores: ' + stock);
   // making beautiful things, music
   var artR = ['carving', 'painted_stone', 'necklace', 'crown'].filter(function (r) { return a.recipes[r]; });
-  if (artR.length) add('art', (1 - n.fun) * (0.4 + tr.open * 0.5) + (a.hobby === 'carving' ? 0.2 : 0) + a.om.aff * 0.1, 'wants to make something beautiful', K.pick(artR));
+  if (artR.length && W.t - (a.lastArt || -99999) > K.DAY * (0.9 - (a.hobby === 'carving' ? 0.4 : 0))) add('art', (1 - n.fun) * (0.4 + tr.open * 0.5) + (a.hobby === 'carving' ? 0.2 : 0) + a.om.aff * 0.1, 'wants to make something beautiful', K.pick(artR));
   var inst = a.inv.find(function (it) { return K.hasTag(it.id, 'music'); });
   if (inst) add('music', (1 - n.fun) * (0.5 + tr.extra * 0.4) + (evening ? 0.35 : 0) + (a.hobby === 'singing' ? 0.2 : 0), 'feels like playing', inst.id);
   if (a.recipes.dish && K.foodInInv(a).length >= 2 && fire) add('cookdish', (1 - n.fun) * 0.5 + tr.open * 0.3 + (a.hobby === 'cooking' ? 0.3 : 0), 'wants to invent a dish');
@@ -428,8 +432,9 @@ K.goals = function (W, a) {
   if (a.sky.b > 0.4 && K.structsOf(W, 'shrine').length && t - a.sky.lastOffer > K.DAY * 0.8) add('pray', a.sky.b * 0.7, 'thinking of the sky');
   if (K.structsOf(W, 'snare').some(function (q) { return a.bmS[q.id] && a.bmS[q.id].caught; })) add('snare', 0.9, 'something in the snare');
   if ((a.desires.travel || 0) > 0.5 && !a.onIslet && K.canVoyage(W, a) && !a.known.isletVisited) add('voyage', a.desires.travel * (0.6 + tr.open * 0.5), 'the far island');
-  else if ((a.desires.travel || 0) > 0.8 && !a.onIslet && K.canVoyage(W, a) && K.chance(0.3)) add('voyage', a.desires.travel * 0.4, 'the far island again');
+  else if ((a.desires.travel || 0) > ((W.ruin || 0) < K.RUIN.length ? 0.45 : 0.8) && !a.onIslet && n.food > 0.55 && n.water > 0.6 && hour > 6 && hour < 14 && K.canVoyage(W, a)) add('voyage', a.desires.travel * ((W.ruin || 0) < K.RUIN.length ? 1.3 : 0.6), 'the far island again');
   if (night && a.home && K.dist(a.x, a.y, a.home.x, a.home.y) > 6 && !a.onIslet) add('home', 0.7, 'night is coming');
+  K.lifeGoals(W, a, add, { other: other, night: night, fire: fire });
   add('rest', 0.15 + (1 - n.energy) * 0.4 + (evening ? 0.15 : 0), 'resting');
   add('wander', 0.12, 'nothing pressing');
   G.sort(function (x, y) { return y.u - x.u; });
@@ -476,7 +481,7 @@ K.frontierCount = function (W, a) {
 K.knownFire = function (W, a) {
   var best = null, bd = 1e9;
   for (var sid in a.bmS) {
-    var s = a.bmS[sid]; if (s.type !== 'fire') continue;
+    var s = a.bmS[sid]; if (s.type !== 'fire' || !K.sameLand(W, s.x, s.y, a.x, a.y)) continue;
     var d = K.dist(s.x, s.y, a.x, a.y); if (d < bd) { bd = d; best = { id: +sid, x: s.x, y: s.y, fuel: s.fuel }; }
   }
   return best;
@@ -548,7 +553,7 @@ K.decide = function (W, a) {
       var changed = !a.goal || a.goal.g !== g.g;
       a.goal = { g: g.g, u: g.u, why: g.why, data: g.data, t0: W.t };
       a.plan = plan;
-      if (changed) a.goalSince = W.t;
+      if (changed) { a.goalSince = W.t; K.goalThought(W, a, g); }
       return;
     }
     a.cool[g.g] = W.t + (K.isUrgent(g.g) ? 60 : 300);
@@ -557,7 +562,21 @@ K.decide = function (W, a) {
   a.plan = [{ a: 'wait', dur: 40 }];
 };
 // Is something far more pressing than what I'm doing?
+K.goalThought = function (W, a, g) {
+  if (g.g === 'drink' || g.g === 'eat' || g.g === 'warm' || g.g === 'experiment' || g.g === 'explore' || g.g === 'collect' || g.g === 'cookdish' || g.g === 'probe' || !K.VOICE['goal_' + g.g]) return; // these speak for themselves
+  a.thT = a.thT || {}; if (W.t - (a.thT[g.g] || -9999) < 700) return; a.thT[g.g] = W.t;
+  var o = K.findOther(W, a), d = g.data, x = o ? K.nameOf(W, o) : 'them', y = '';
+  if (g.g === 'make' || g.g === 'art') { var r = K.RID[d]; x = g.g === 'art' ? (a.eps.length ? (K.pick(a.eps.filter(function (e) { return e.subj && e.s > 0.3; })) || {}).subj : '') || 'the island' : r ? (r.out && r.out.s ? K.aOrAn(K.STRUCTS[r.out.s].name) : typeof r.out === 'string' ? K.aOrAn(K.ITEMS[r.out].name) : 'something sharp') : 'it'; }
+  else if (g.g === 'teach') { y = K.recipeName(K.RID[d]).replace(/^making /, 'make ').replace(/^building /, 'build ').replace(/^(\w+?)ing /, '$1 '); }
+  else if (g.g === 'share') { var f = K.foodInInv(a)[0]; y = f ? K.iname(f) : 'food'; }
+  else if (g.g === 'music') x = K.ITEMS[d] ? K.ITEMS[d].name : 'music';
+  else if (g.g === 'garden') { var s = K.seedsInInv(a)[0]; x = s ? K.iname(s) : 'seeds'; }
+  else if (g.g === 'dream') x = K.ambText(W, a);
+  else if (g.g === 'sleep' || g.g === 'heal') x = '';
+  K.think(a, 'goal_' + g.g, { x: x, y: y });
+};
 K.checkInterrupt = function (W, a) {
+  if (a.act && a.act.k === 'sail') return; // nobody gets off in the middle of the sea
   if (!a.goal || a.goal.g === 'down') return;
   var G = K.goals(W, a);
   a.delib = G.slice(0, 7).map(function (g) { return { g: g.g, u: g.u, why: g.why }; });
@@ -576,6 +595,7 @@ K.checkInterrupt = function (W, a) {
 K.agentTick = function (W, a) {
   K.bodyTick(W, a);
   if ((W.t + a.idn * 4) % 8 === 0) K.perceive(W, a);
+  K.lifeTick(W, a);
   if (a.down) { a.doing = 'lying still, too weak to move'; return; }
   if (W.convo && (W.convo.a === a.idn || W.convo.b === a.idn)) return; // talking holds them
   if (a.act) { K.runAct(W, a); }

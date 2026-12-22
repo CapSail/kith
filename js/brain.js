@@ -72,8 +72,9 @@ B.build = function (W, a) {
     var gn = node('goal', 'goal', (U.GOALS[a.goal.g] || a.goal.g), 6, { now: 1 });
     edge('self', 'goal', 2, '#ffffff', 1);
     var touch = [];
-    (a.plan || []).concat(a.step ? [a.step] : []).forEach(function (s) { ['id', 'item', 'rid'].forEach(function (k) { if (s[k]) touch.push(s[k]); }); if (s.ids) touch = touch.concat(s.ids); });
-    if (a.goal.rid) touch.push(a.goal.rid);
+    (a.plan || []).concat(a.step ? [a.step] : []).forEach(function (s) { ['i', 'rid'].forEach(function (k) { if (s[k]) touch.push(s[k]); }); if (s.ids) touch = touch.concat(s.ids); });
+    if (typeof a.goal.data === 'string') touch.push(a.goal.data);
+    if (a.goal.g === 'dream' && a.amb && a.amb.rid) touch.push(a.amb.rid);
     if (a.goal.ids) touch = touch.concat(a.goal.ids);
     touch.forEach(function (t) { if (idx['i:' + t] != null) { edge('goal', 'i:' + t, 1.4, '#ffffff', 1); N[idx['i:' + t]].act = 1; } if (idx['r:' + t] != null) { edge('goal', 'r:' + t, 1.6, '#ffffff', 1); N[idx['r:' + t]].act = 1; } });
     var need = { drink: 'water', eat: 'food', sleep: 'energy', warm: 'warmth', heal: 'health', talk: 'social' }[a.goal.g];

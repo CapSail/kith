@@ -22,9 +22,11 @@ K.isSea = function (W, x, y) { var t = K.ter(W, x, y); return t === K.T.SEA || t
 K.isWater = function (W, x, y) { var t = K.ter(W, x, y); return t === K.T.SEA || t === K.T.DEEP || t === K.T.FRESH || t === K.T.STREAM; };
 K.onIslet = function (W, x, y) { return K.inb(W, x, y) && W.zone[y * W.w + x] === 6; };
 K.zoneName = function (W, x, y) { return K.ZONES[W.zone[K.idx(W, Math.round(x), Math.round(y))]] || 'heath'; };
+K.BIGKIND = { start: 1, discovery: 1, name: 1, word: 1, hope: 1, wonder: 1, love: 1 };
 K.log = function (W, text, kind, who) {
   W.log.push({ t: W.t, text: text, kind: kind || 'note', who: who == null ? -1 : who });
   if (W.log.length > 400) W.log.splice(0, W.log.length - 400);
+  if (K.BIGKIND[kind]) { W.miles = W.miles || []; W.miles.push(W.log[W.log.length - 1]); if (W.miles.length > 260) W.miles.splice(20, 1); } // the big moments are never forgotten
   if (K.onLog) K.onLog(W.log[W.log.length - 1]);
 };
 K.event = function (W, k, x, y, data) {
@@ -441,6 +443,7 @@ K.worldTick = function (W) {
   if (t % 200 === 0) K.spoilTick(W);
   if (t % 200 === 100) K.tidyTick(W);
   if (t % 300 === 0) K.snareTick(W);
+  if (t % 60 === 30) K.lifeWorld(W);
   if (t % 60 === 0) {
     // old events expire
     W.ev = W.ev.filter(function (e) { return t - e.t < 400; });
@@ -512,7 +515,7 @@ K.growTick = function (W) {
   }
 };
 K.seedKind = function (id) {
-  return { apple: 'tree_fruit', nut: 'tree_oak', berry_red: 'bush_red', berry_blue: 'bush_blue', berry_gold: 'bush_gold', grain: 'grain', coconut: 'tree_palm' }[id];
+  return { apple: 'tree_fruit', nut: 'tree_oak', berry_red: 'bush_red', berry_blue: 'bush_blue', berry_gold: 'bush_gold', grain: 'grain', coconut: 'tree_palm', star_seed: 'tree_star', starfruit: 'tree_star' }[id];
 };
 K.dropSeed = function (W, x, y, id, by, planted) {
   var v = K.seedKind(id); if (!v) return;
@@ -552,7 +555,7 @@ K.spoilTick = function (W) {
       if (W.t - (it.b || 0) > sp * K.DAY) { arr.splice(j, 1); if (owner && owner.onSpoil) owner.onSpoil(it); }
     }
   }
-  W.agents.forEach(function (a) { rot(a.inv, a); });
+  W.agents.forEach(function (a) { rot(a.inv, a); rot(a.worn, a); });
   for (var k in W.gi) { rot(W.gi[k]); if (!W.gi[k].length) delete W.gi[k]; }
   W.structs.forEach(function (s) { if (s.inv) rot(s.inv); });
 };
@@ -562,7 +565,7 @@ K.snareTick = function (W) {
     if (s.caught) return;
     for (var i = 0; i < W.animals.length; i++) {
       var an = W.animals[i];
-      if (an.k === 'rabbit' && K.dist(an.x, an.y, s.x, s.y) < 5 && K.chance(0.3)) {
+      if (an.k === 'rabbit' && an.tame == null && K.dist(an.x, an.y, s.x, s.y) < 5 && K.chance(0.3)) {
         W.animals.splice(i, 1); s.caught = true;
         K.event(W, 'snared', s.x, s.y, {});
         return;
@@ -575,18 +578,18 @@ K.animalsTick = function (W) {
   var s = K.seasonOf(W.t);
   var counts = { rabbit: 0, fish: 0, crab: 0 };
   for (var i = 0; i < W.animals.length; i++) {
-    var an = W.animals[i]; counts[an.k] = (counts[an.k] || 0) + 1;
+    var an = W.animals[i]; if (an.tame == null) counts[an.k] = (counts[an.k] || 0) + 1;
     var spd = an.k === 'rabbit' ? 0.12 : an.k === 'fish' ? 0.05 : 0.06;
     // flee people
     var scared = false;
-    if (an.k !== 'fish') W.agents.forEach(function (a) {
+    if (an.k !== 'fish' && an.tame == null && !(an.calm > W.t)) W.agents.forEach(function (a) {
       if (K.dist(a.x, a.y, an.x, an.y) < (an.k === 'rabbit' ? 3 : 1.6)) {
         scared = true;
         var dx = an.x - a.x, dy = an.y - a.y, l = Math.sqrt(dx * dx + dy * dy) || 1;
         an.tx = Math.round(an.x + dx / l * 3); an.ty = Math.round(an.y + dy / l * 3);
       }
     });
-    if (scared) spd *= 2.2;
+    if (scared) spd *= 2.2; else if (an.tame != null && K.dist(an.x, an.y, an.tx, an.ty) > 1.5) spd *= 1.6;
     var ok = function (x, y) {
       if (!K.inb(W, x, y)) return false;
       if (an.k === 'fish') return K.isWater(W, x, y) && K.nearLand(W, x, y, 3);

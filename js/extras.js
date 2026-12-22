@@ -172,7 +172,7 @@ SND.ok = function () { return SND.on && SND.ctx && SND.ctx.state === 'running'; 
 SND.babble = function (a, text) {
   if (!SND.ok()) return;
   var syl = Math.min(10, Math.max(1, (text.match(/[aeiouy]+/gi) || []).length));
-  var base = a.idn === 0 ? 300 : 230, c = SND.ctx, t = c.currentTime + 0.02;
+  var base = a.look.fem ? 330 : 205, c = SND.ctx, t = c.currentTime + 0.02;
   var q = /\?$/.test(text), ex = /!$/.test(text);
   for (var i = 0; i < syl; i++) {
     var lift = q ? i / syl * 0.35 : ex ? 0.2 : -i / syl * 0.15;

@@ -28,16 +28,15 @@ K.step = function (W) {
   K.convoTick(W);
 };
 
-// catching up while the player was away (no drawing)
-K.catchUp = function (W, ticks) {
-  var max = Math.min(ticks, K.DAY * 1.5);
-  for (var i = 0; i < max; i++) K.step(W);
-  return max;
-};
-
 // ---- save / load (plain JSON; typed arrays as strings)
 K.u8ToStr = function (u) { var s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(48 + u[i]); return s; };
 K.strToU8 = function (s, n) { var u = new Uint8Array(n); for (var i = 0; i < n && i < s.length; i++) u[i] = s.charCodeAt(i) - 48; return u; };
+K.bankOf = function (W, x, y, islet) { // nearest dry ground on the same land
+  x = Math.round(x); y = Math.round(y); if (K.walkable(W, x, y)) return { x: x, y: y };
+  var best = { x: W.spawn.x, y: W.spawn.y }, bd = 1e9;
+  for (var i = 0; i < W.ter.length; i++) { var q = i % W.w, r = (i / W.w) | 0; if (!K.walkable(W, q, r) || islet != null && K.onIslet(W, q, r) !== !!islet) continue; var d = K.dist(q, r, x, y); if (d < bd) { bd = d; best = { x: q, y: r }; } }
+  return best;
+};
 K.serialize = function (W) {
   var o = {};
   for (var k in W) {
@@ -51,11 +50,17 @@ K.serialize = function (W) {
     var c = {};
     for (var k in a) { if (k === 'seen' || k === '_fc' || k === '_fcT') continue; c[k] = a[k]; }
     c.seen = K.u8ToStr(a.seen);
+    if (a.act && a.act.sx != null) { c.x = a.act.sx; c.y = a.act.sy; } // out of the water
     c.act = null; c.path = null; c.plan = []; c.goal = null; c.step = null;
     if (a.asleep) { c.plan = [{ a: 'sleep', sid: a.sleepAt }]; c.asleep = false; }
     return c;
   });
   o.convo = null;
+  W.agents.forEach(function (a) { // saved in the middle of a crossing: everyone is still on the beach they left from
+    if (!a.act || a.act.k !== 'sail' || a.act.passenger) return; var f = a.act.from, rid = a.act.raft;
+    a.act.crew.forEach(function (id) { var q = K.bankOf(W, f.x, f.y, !a.act.toIslet); o.agents[id].x = q.x; o.agents[id].y = q.y; });
+    o.structs = W.structs.map(function (s) { if (s.id !== rid) return s; var c = Object.assign({}, s); delete c.sx; delete c.sy; return c; });
+  });
   o.savedAt = Date.now();
   return JSON.stringify(o);
 };
@@ -68,5 +73,14 @@ K.deserialize = function (str) {
   K.rs = o.rs || 1;
   o.agents = o.agents.map(function (c) { c.seen = K.strToU8(c.seen, N); return c; });
   K.W = o;
+  if (o.seed != null) K.noiseSeed = o.seed % 9973;
+  o.structs.forEach(function (s) { delete s.sx; delete s.sy; });
+  o.agents.forEach(function (a) {
+    if (!K.walkable(o, Math.round(a.x), Math.round(a.y))) { var q = K.bankOf(o, a.x, a.y); a.x = q.x; a.y = q.y; }
+    a.onIslet = K.onIslet(o, Math.round(a.x), Math.round(a.y));
+    // older islands: many copies of the same strong memory become one
+    var seen = {}; a.eps = a.eps.filter(function (e) { if (!e.core || !e.subj) return true; var p = seen[e.subj]; if (p) { p.n = (p.n || 1) + (e.n || 1); return false; } seen[e.subj] = e; return true; });
+  });
+  if (!o.miles) o.miles = o.log.filter(function (e) { return K.BIGKIND[e.kind]; });
   return o;
 };
