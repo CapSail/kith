@@ -104,6 +104,36 @@ S.over = function (W, c, tms, view) {
 // a lit window where somebody is sleeping
 S.windows = function (W, lights) { W.structs.forEach(function (s) { if ((s.type === 'hut' || s.type === 'shelter') && W.agents.some(function (a) { return a.asleep && K.dist(a.x, a.y, s.x, s.y) < 1.6; })) lights.push([s.x + 0.5, s.y + 0.5, 1.7]); }); };
 
+// ---- what they just did, are doing, and will do next
+S.PAST = { gathering: 'gathered', picking: 'picked', making: 'made', building: 'built', knapping: 'knapped', cooking: 'cooked something', feeding: 'fed', firing: 'fired', smelting: 'smelted', drying: 'dried', salting: 'salted', shaping: 'shaped', planting: 'planted', 'experimenting:': 'tried', eating: 'ate', drinking: 'drank', filling: 'filled', sleeping: 'slept', warming: 'warmed', resting: 'rested', giving: 'gave', watching: 'watched', lying: 'lay', looking: 'looked', mending: 'mended', lighting: 'lit', putting: 'put', taking: 'took', turning: 'turned', fishing: 'went fishing', hunting: 'went hunting', catching: 'went after', playing: 'played', leaving: 'left', checking: 'checked', showing: 'showed', raising: 'raised', tracing: 'traced', rolling: 'rolled', swimming: 'swam', skipping: 'skipped', dancing: 'danced', holding: 'held', cuddling: 'cuddled', saying: 'said', talking: 'talked', paddling: 'paddled' };
+S.past = function (d) {
+  if (d === 'inventing dishes') return 'Invented a dish'; var w = d.split(' '), p = S.PAST[w[0]]; if (!p) return null; w[0] = p; return K.cap(w.join(' '));
+};
+S.did = function (W, a, doing) {
+  var x = doing && S.past(doing); if (!x) return; var l = a.did && a.did[0]; if (l && l.x === x) { l.t = W.t; return; }
+  a.did = [{ x: x, t: W.t }].concat(a.did || []).slice(0, 3);
+};
+var fin = K.finishAct, wake = K.wake, fail = K.planFail, failed = 0;
+K.planFail = function () { failed = 1; return fail.apply(this, arguments); };
+K.finishAct = function (W, a, act) { // only what really worked counts as done
+  var d = a.doing; failed = 0; var r = fin.apply(this, arguments);
+  if (!failed && act.k !== 'wait' && act.k !== 'look') S.did(W, a, act.k === 'craft' ? K.recipeName(act.rid) : d);
+  return r;
+};
+K.wake = function (W, a) { var was = a.asleep && W.t - (a.sleepStart || W.t) > 200; var r = wake.apply(this, arguments); if (was && !a.asleep) S.did(W, a, 'sleeping'); return r; };
+S.watch = function (W) { W.agents.forEach(function (a) { var o = S['_d' + a.idn]; if (o && o !== a.doing && /^talking/.test(o)) S.did(W, a, o); S['_d' + a.idn] = a.doing; }); };
+S.story = function (W, a) {
+  var l = a.did && a.did[0], P = a.plan || [], out = { did: l ? l.x + ', ' + K.agoText(W.t - l.t) : 'Nothing yet', now: '', next: '' }, tx = function (s) { return s.a === 'craft' && s.rid ? K.recipeName(s.rid) : K.doingText(W, a, s); };
+  if (a.asleep) { out.now = 'Sleeping'; out.next = K.isNight(W.t) ? 'Wake up in the morning' : 'Wake up when rested'; return out; }
+  if (a.down) { out.now = 'Lying still, too weak to move'; out.next = 'Needs time, or help'; return out; }
+  // walking somewhere is part of what they are going there to do, so the line reads the same on arrival
+  var i = 0, going = a.act && a.act.k === 'move' && a.step && a.step.a === 'go', cur = a.doing; if (going) { while (P[i] && P[i].a === 'go') i++; if (P[i]) { cur = tx(P[i]); i++; } else going = 0; }
+  out.now = K.cap(cur || 'thinking') + (going ? ' (on the way)' : '');
+  for (; i < P.length; i++) { if (P[i].a === 'go') continue; var t = tx(P[i]); if (t !== cur) { out.next = K.cap(t); break; } }
+  if (!out.next) { var g = a.goal && a.goal.g, d = (a.delib || []).filter(function (q) { return q.g !== g && K.UI.GOALS[q.g]; })[0]; out.next = d ? 'Probably: ' + K.UI.GOALS[d.g].toLowerCase() : 'Decide what to do'; }
+  return out;
+};
+
 // ---- time slows for the big moments
 S.big = function (k) {
   var M = K.Main, now = performance.now();

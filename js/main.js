@@ -139,25 +139,31 @@ M.setSpeed = function (s) {
   M.speed = s; if (K.Show) K.Show.hushT = 0;
   document.querySelectorAll('#speed button').forEach(function (b) { b.classList.toggle('on', +b.dataset.s === s); });
 };
-// While they both sleep and nobody is doing anything, the night goes by quickly. Any touch, open panel or waking brings back the chosen speed.
+// The night goes by quickly while nobody is watching closely: fast when both sleep, a little less so when one is only up
+// for a drink or on the way to bed. Any touch, or anything worth seeing, brings back the chosen speed.
 M.NIGHT = 30; M.touchT = 0; M.rush = 0; M.nights = true;
 try { M.nights = localStorage.getItem('kith.nights') !== '0'; } catch (e) { }
 ['pointerdown', 'pointermove', 'wheel', 'keydown'].forEach(function (k) { window.addEventListener(k, function (e) { if (k !== 'pointermove' || e.buttons) M.touchT = performance.now(); }, { capture: true, passive: true }); });
-M.canRush = function (W) {
-  return M.nights && M.started && M.speed > 0 && M.speed < M.NIGHT && W.agents.every(function (a) { return a.asleep && !a.down; }) &&
-    K.UI.open == null && !K.UI.mode && $('overlay').hidden && $('hint').hidden && performance.now() - M.touchT > 3000;
+M.WORTH = /^(l_|pray|rescue|reunite|comfort|heal|makeup|music|down)/; // things to see even at night
+M.nightSpeed = function (W) { // 0 when time should be left alone
+  if (!M.nights || !M.started || !(M.speed > 0) || K.UI.mode || !$('overlay').hidden || W.agents.some(function (a) { return a.down; })) return 0;
+  if (performance.now() - M.touchT < (K.UI.open == null ? 2500 : 8000)) return 0; // an open panel gets longer, for reading
+  var up = W.agents.filter(function (a) { return !a.asleep; }), h = K.hourOf(W.t); if (!up.length) return M.NIGHT;
+  if (h < 20.5 && h >= 6 || up.some(function (a) { return a.act && a.act.k === 'sail' || a.goal && M.WORTH.test(a.goal.g); })) return 0;
+  return up.length === 1 || up.every(function (a) { return a.goal && a.goal.g === 'sleep'; }) ? 10 : 0;
 };
 M.frame = function (ts) {
   requestAnimationFrame(M.frame);
   var W = K.W; if (!W) return;
   var dt = Math.min(0.25, (ts - (M.last || ts)) / 1000); M.last = ts;
   if (M.speed > 0 && !document.hidden) {
-    var fast = M.canRush(W); M.rush = fast ? Math.min(1, M.rush + dt * 1.5) : 0;
-    var hush = K.Show.hush() && !fast; M.acc += dt * 10 * (hush ? Math.min(1, M.speed) : M.speed + (M.NIGHT - M.speed) * M.rush);
+    var goal = M.nightSpeed(W), fast = goal > M.speed; M.rush = fast ? Math.min(goal, Math.max(M.rush, M.speed) + dt * 40) : 0;
+    var hush = K.Show.hush() && !fast; M.acc += dt * 10 * (hush ? Math.min(1, M.speed) : fast ? M.rush : M.speed);
     var n = Math.floor(M.acc); M.acc -= n;
     var t0 = performance.now();
-    for (var i = 0; i < n; i++) { M.stepSafe(W); if (!hush && !fast && K.Show.hush()) { M.acc = 0; break; } if (M.rush && !W.agents.every(function (a) { return a.asleep; })) { M.rush = 0; M.acc = 0; if (K.hourOf(W.t) > 4 && K.hourOf(W.t) < 10) K.Show.morning(W); break; } if (performance.now() - t0 > 24) { M.acc = 0; break; } }
+    for (var i = 0; i < n; i++) { M.stepSafe(W); if (!hush && !fast && K.Show.hush()) { M.acc = 0; break; } if (M.rush && M.nightSpeed(W) !== goal) { M.acc = 0; break; } if (performance.now() - t0 > 24) { M.acc = 0; break; } }
     if (n) M.dirty = true;
+    if (fast) M.slept = 1; else if (M.slept && K.hourOf(W.t) >= 5 && K.hourOf(W.t) < 11) { M.slept = 0; K.Show.morning(W); }
   }
   M.viewT = (M.viewT || 0) + dt;
   if (M.viewT > 0.2) {
@@ -169,7 +175,7 @@ M.frame = function (ts) {
     V.t += 40; // room for their speech above the head
     R.view = V;
   }
-  var np = $('nightPill'), slowed = M.speed > 1 && K.Show.hush(), show = (M.rush > 0 || slowed) && M.speed > 0; if (np && show) { var nt = slowed && !M.rush ? '✨ A big moment. Time has slowed' : '💤 Both asleep. The night is passing'; if (np.textContent !== nt) np.textContent = nt; } if (np && np.hidden === show) np.hidden = !show;
+  var np = $('nightPill'), slowed = M.speed > 1 && K.Show.hush(), show = (M.rush > 0 || slowed) && M.speed > 0; if (np && show) { var nt = slowed && !M.rush ? '✨ A big moment. Time has slowed' : '💤 The night is passing'; if (np.textContent !== nt) np.textContent = nt; } if (np && np.hidden === show) np.hidden = !show;
   R.draw(W, $('map'));
   M.uiT = (M.uiT || 0) + dt;
   if (M.uiT > 0.35) {
@@ -179,7 +185,7 @@ M.frame = function (ts) {
     var narrow = window.innerWidth < 520, wy = W.agents[R.follow || 0].y, tmp = Math.round(K.tempAt(W, wy)), sea = K.cap(K.SEASONS[K.seasonAt(W, wy)]);
     $('tinfo').textContent = narrow ? K.fmtTime(W.t).replace(' ', '') + ' · ' + tmp + '°' : sea + ' · ' + K.fmtTime(W.t) + wx + ' · ' + tmp + '°';
     $('day').textContent = narrow ? { Spring: '🌸', Summer: '☀️', Autumn: '🍂', Winter: '❄️' }[sea] + ' Day ' + K.dayOf(W.t) : 'Day ' + K.dayOf(W.t);
-    K.UI.renderCards(); K.Show.glow(W);
+    K.Show.watch(W); K.UI.renderCards(); K.Show.glow(W);
     if (K.UI.open != null) K.UI.renderSheet();
   }
   if (Date.now() - M.lastSave > 20000 && M.dirty) { M.dirty = false; M.save(); }
