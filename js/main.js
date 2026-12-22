@@ -216,11 +216,14 @@ M.input = function () {
         if (moved) return; M.held = true; M.aim(who.idn); K.Sky.pat(K.W, who);
         M.holdT = setInterval(function () { if (!moved && M.held) K.Sky.pat(K.W, who); }, 550);
       }, 420);
-      else if (!K.UI.mode) M.holdT = setTimeout(function () { if (!moved && !K.UI.mode && start) { M.held = true; M.guide(start.x, start.y); } }, 480);
+      else if (!K.UI.mode) M.holdT = setTimeout(function () { // a touch does nothing; a ring starts to fill, and only a full ring sends them
+        if (moved || !start) return; M.ring(start.x, start.y);
+        M.holdT = setTimeout(function () { M.ring(); if (!moved && !K.UI.mode && start) { M.held = true; M.guide(start.x, start.y); } }, 900);
+      }, 300);
     }
     else if (ids.length === 2) {
       var a = ptrs[ids[0]], b = ptrs[ids[1]];
-      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: R.cam.z }; moved = true;
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: R.cam.z }; moved = true; clearTimeout(M.holdT); M.ring();
     }
   });
   cv.addEventListener('pointermove', function (e) {
@@ -232,7 +235,7 @@ M.input = function () {
       R.cam.z = K.clamp(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(20, pinch.d), 1.2, 8);
     } else if (start) {
       var dx = e.clientX - start.x, dy = e.clientY - start.y;
-      if (Math.abs(dx) + Math.abs(dy) > 8) { moved = true; clearTimeout(M.holdT); clearInterval(M.holdT); }
+      if (Math.abs(dx) + Math.abs(dy) > 8) { moved = true; clearTimeout(M.holdT); clearInterval(M.holdT); M.ring(); }
       if (moved) {
         R.follow = null;
         R.cam.x = start.cx - dx / (R.TS * R.cam.z); R.cam.y = start.cy - dy / (R.TS * R.cam.z);
@@ -243,7 +246,7 @@ M.input = function () {
     delete ptrs[e.pointerId];
     var ids = Object.keys(ptrs);
     if (ids.length < 2) pinch = null;
-    clearTimeout(M.holdT); clearInterval(M.holdT);
+    clearTimeout(M.holdT); clearInterval(M.holdT); M.ring();
     if (!ids.length) {
       if (M.held) { M.held = false; start = null; return; }
       if (e.type !== 'pointercancel' && start && !moved && Date.now() - start.t < 600) M.tap(e.clientX, e.clientY);
@@ -288,6 +291,7 @@ M.personAt = function (sx, sy) {
 // whoever was tapped, opened or patted last is the one a hold on the ground will guide
 M.target = 0; try { M.target = +localStorage.getItem('kith.target') === 1 ? 1 : 0; } catch (e) { }
 M.aim = function (i) { M.target = i; try { localStorage.setItem('kith.target', i); } catch (e) { } };
+M.ring = function (x, y) { var e = $('holdRing'); e.classList.remove('go'); if (x == null) return; e.style.left = x + 'px'; e.style.top = y + 'px'; void e.offsetWidth; e.classList.add('go'); };
 M.guide = function (sx, sy) {
   var W = K.W, a = W.agents[M.target] || W.agents[0], p = R.toWorld(sx, sy), n = K.nameOf(W, a);
   (R.ripples = R.ripples || []).push({ x: sx, y: sy, rt: Date.now() }); K.Snd.cue('tap');
