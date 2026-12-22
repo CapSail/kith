@@ -146,3 +146,32 @@ K.think = function (a, key) {
   if (K.DULL[key] && K.W && K.dayOf(K.W.t) > 2) { var q = a.dullT = a.dullT || {}; if (K.W.t - (q[key] || -1e9) < K.DAY * 0.85) return; q[key] = K.W.t; }
   return think0.apply(this, arguments);
 };
+
+// ---- a nudge from the sky: "over there". They walk to that spot, then go back to their own lives.
+K.guide = function (W, a, x, y) {
+  if (a.down) return 'down'; if (a.act && a.act.k === 'sail') return 'sea';
+  var best = null, bd = 1e9, land = K.landAt(W, Math.round(a.x), Math.round(a.y)); // a hold on water or a tree means the ground beside it
+  for (var dy = -5; dy <= 5; dy++) for (var dx = -5; dx <= 5; dx++) { var X = x + dx, Y = y + dy, d = dx * dx + dy * dy; if (d < bd && K.inb(W, X, Y) && K.walkable(W, X, Y) && K.landAt(W, X, Y) === land) { bd = d; best = { x: X, y: Y }; } }
+  if (!best) return 'far';
+  var g = { x: best.x, y: best.y, t: W.t, n: 0 };
+  if (K.dist(a.x, a.y, g.x, g.y) > 2 && !K.guideSteps(W, a, g)) return 'far';
+  a.guide = g; if (a.asleep) return 'asleep';
+  if (W.convo && (W.convo.a === a.idn || W.convo.b === a.idn)) W.convo = null;
+  K.endAct(W, a); a.plan = []; a.goal = null; return 'ok';
+};
+K.guideSteps = function (W, a, g) {
+  var go = { a: 'go', x: g.x, y: g.y }; if (K.findPath(W, a.x, a.y, g.x, g.y)) return [go];
+  for (var f = 0.75; f > 0.2; f -= 0.25) { // a long way off: do it in stretches
+    var mx = Math.round(a.x + (g.x - a.x) * f), my = Math.round(a.y + (g.y - a.y) * f);
+    if (K.dist(a.x, a.y, mx, my) > 6 && K.inb(W, mx, my) && K.walkable(W, mx, my) && K.findPath(W, a.x, a.y, mx, my) && K.findPath(W, mx, my, g.x, g.y)) return [{ a: 'go', x: mx, y: my }, go];
+  }
+  return null;
+};
+var decide0 = K.decide;
+K.decide = function (W, a) {
+  var g = a.guide; if (!g) return decide0(W, a);
+  if (K.dist(a.x, a.y, g.x, g.y) <= 2 || W.t - g.t > K.DAY || ++g.n > 8) { delete a.guide; return decide0(W, a); }
+  var top = K.goals(W, a)[0]; if (top && top.u > 3.2 + (K.isUrgent(top.g) ? 0.6 : 1.1)) return decide0(W, a); // a real emergency comes first, then they carry on
+  var st = K.guideSteps(W, a, g); if (!st) { delete a.guide; return decide0(W, a); }
+  a.goal = { g: 'guided', u: 4, why: 'a feeling about that place', t0: W.t }; a.plan = st;
+};

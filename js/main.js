@@ -213,9 +213,10 @@ M.input = function () {
       clearInterval(M.holdT); M.held = false;
       var who = M.personAt(e.clientX, e.clientY);
       if (who) M.holdT = setTimeout(function () {
-        if (moved) return; M.held = true; K.Sky.pat(K.W, who);
+        if (moved) return; M.held = true; M.aim(who.idn); K.Sky.pat(K.W, who);
         M.holdT = setInterval(function () { if (!moved && M.held) K.Sky.pat(K.W, who); }, 550);
       }, 420);
+      else if (!K.UI.mode) M.holdT = setTimeout(function () { if (!moved && !K.UI.mode && start) { M.held = true; M.guide(start.x, start.y); } }, 480);
     }
     else if (ids.length === 2) {
       var a = ptrs[ids[0]], b = ptrs[ids[1]];
@@ -260,7 +261,7 @@ M.input = function () {
     var W = K.W, best = 0, bd = 1e9;
     W.agents.forEach(function (a) { var d = Math.hypot(R.wx(a.x) - R.cam.x, a.y - R.cam.y); if (d < bd) { bd = d; best = a.idn; } });
     if (bd < 1.5) best = 1 - best;
-    R.follow = best;
+    R.follow = best; M.aim(best);
   };
   $('sndBtn').onclick = function () { K.Snd.set(!K.Snd.on); };
   // drag the mind panel down to close it
@@ -283,6 +284,15 @@ M.personAt = function (sx, sy) {
   var p = R.toWorld(sx, sy), best = null, bd = 1.1;
   W.agents.forEach(function (a) { var d = Math.hypot(a.x + 0.5 - p.x, a.y + 0.2 - p.y); if (d < bd) { bd = d; best = a; } });
   return best;
+};
+// whoever was tapped, opened or patted last is the one a hold on the ground will guide
+M.target = 0; try { M.target = +localStorage.getItem('kith.target') === 1 ? 1 : 0; } catch (e) { }
+M.aim = function (i) { M.target = i; try { localStorage.setItem('kith.target', i); } catch (e) { } };
+M.guide = function (sx, sy) {
+  var W = K.W, a = W.agents[M.target] || W.agents[0], p = R.toWorld(sx, sy), n = K.nameOf(W, a);
+  (R.ripples = R.ripples || []).push({ x: sx, y: sy, rt: Date.now() }); K.Snd.cue('tap');
+  var r = K.guide(W, a, Math.floor(p.x), Math.floor(p.y)); if (r === 'ok' || r === 'asleep') M.dirty = true;
+  K.UI.toast({ ok: n + ' is heading over there.', asleep: n + ' is asleep, and will go there after waking.', down: n + ' is too weak to walk right now.', sea: n + ' is out at sea.', far: n + ' can\'t walk there from here.' }[r], 'sky');
 };
 M.tap = function (sx, sy) {
   var W = K.W, p = R.toWorld(sx, sy);

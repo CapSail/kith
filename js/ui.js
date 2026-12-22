@@ -12,7 +12,7 @@ U.GOALS = {
   snare: 'Check the snare', voyage: 'Cross the sea', 'return': 'Go home across the sea', home: 'Go home', rest: 'Rest', wander: 'Wander', down: 'Collapsed'
 };
 for (var lg in K.LIFE) if (lg !== 'raise' && lg !== 'light') U.GOALS['l_' + lg] = K.LIFE[lg].name;
-U.GOALS.l_story = 'Tell a story';
+U.GOALS.l_story = 'Tell a story'; U.GOALS.guided = 'Go where you pointed';
 U.NEEDS = [['food', 'Food', '#e8a04a'], ['water', 'Water', '#5fb5e0'], ['energy', 'Energy', '#b39ae8'], ['warmth', 'Warmth', '#ff7a59'], ['health', 'Health', '#e05a6a'], ['social', 'Company', '#ffd25c'], ['fun', 'Fun', '#9ccf6a'], ['novelty', 'Newness', '#8fd3ff']];
 U.EMO = { joy: 'happy', fear: 'afraid', sad: 'sad', anger: 'cross', wonder: 'full of wonder', pride: 'proud', love: 'loving', lonely: 'lonely', disgust: 'queasy' };
 U.TRAIT = function (t) {
@@ -65,7 +65,7 @@ U.renderCards = function () {
   });
 };
 U.openSheet = function (i) {
-  U.open = i; R.sel = i; U.lastBody = '';
+  U.open = i; R.sel = i; U.lastBody = ''; K.Main.aim(i);
   $('sheet').hidden = false; $('cards').style.visibility = 'hidden';
   if (window.innerWidth < 900) while ($('toasts').children.length > 1) $('toasts').removeChild($('toasts').firstChild);
   U.renderSheet(); U.renderCards();
@@ -418,7 +418,7 @@ U.m_island = function () {
 };
 U.m_how = function () {
   U.overlay('How to play', '<p>This is not a game you win. Two people live here, and they think for themselves. Each one has needs, moods, memories, dreams, plans and a personality. They learn by trying things, by watching each other, and by talking. They start with no words, so they make up words and slowly come to share them.</p>' +
-    '<h3>Watching</h3><p>Drag to move around. Pinch or double-tap to zoom. Tap a person, or one of the cards at the bottom, to open their mind. Press and hold a person to give them a pat. Tap anything else to see what it is. ⌖ finds them again. Tap a message at the top to go to whoever it is about. A bar over someone shows how far along their work is: gold for building, green for everything else. Big moments are kept in the <b>Photo album</b>, in the menu.</p><p><b>If you are not sure what to do:</b> set it to 10×, open someone\'s <b>Mind</b>, and see what they are dreaming of. Then give them a gift that might help.</p>' +
+    '<h3>Watching</h3><p>Drag to move around. Pinch or double-tap to zoom. Tap a person, or one of the cards at the bottom, to open their mind. Press and hold a person to give them a pat. Press and hold the <b>ground</b> to guide whoever you tapped last: they walk over there, then carry on with their own life. Tap anything else to see what it is. ⌖ finds them again. Tap a message at the top to go to whoever it is about. A bar over someone shows how far along their work is: gold for building, green for everything else. Big moments are kept in the <b>Photo album</b>, in the menu.</p><p><b>If you are not sure what to do:</b> set it to 10×, open someone\'s <b>Mind</b>, and see what they are dreaming of. Then give them a gift that might help.</p>' +
     '<h3>The world</h3><p>The island is one small place on a whole round world. Tap 🌍 to see it from far away: drag to turn it, and tap anywhere they have been to look there. Cloud covers what nobody has seen. They have to work out how to cross the water themselves, and that can take them a few seasons. After that, where they go is up to them.</p><h3>Their minds</h3><p>At the top of <b>Mind</b> you can read what they just did, what they are doing now and what comes next. Under that, <b>Mind</b> shows what they want right now and the plan they have made, and what else they were weighing up. <b>Thoughts</b> is their inner voice. <b>Memory</b> is what they will keep. <b>Knows</b> is everything they can make. <b>Words</b> is their language. <b>Bond</b> is how they feel about each other. <b>Brain</b> is a picture of the whole mind at work.</p><p>Each of them usually has a dream: one far-off thing they work toward for days. You can see it under <b>Mind</b>. Whispering the right things to them can help.</p>' +
     '<h3>The two of them</h3><p>They start as strangers. How close they become is up to them, and <b>Bond</b> shows how far they have come. In the first days of each season they may light a big fire and hold a feast, and give it a name of their own. Where they walk most, the grass wears into paths.</p>' +
     '<h3>The sky</h3><p>You are the sky. Tap ✦ to drop a gift, whisper an idea, send rain or sunshine, a warm wind, a rainbow, a falling star, or lightning. Each power needs time to come back. The top of that page suggests what might help right now, and ✦ glows when one of them is in trouble. If they come to believe in you, they may start to leave you gifts too.' + ' You can also speak to them: tap a person, then Speak.' + '</p>' +

@@ -79,6 +79,8 @@ S.under = function (W, c, tms, view) { // on the ground, beneath everything
     var t = K.ter(W, Math.round(a.x), Math.round(a.y)), snow = t === K.T.SNOW || t !== K.T.SAND && K.seasonAt(W, a.y) === 3; if (!snow && t !== K.T.SAND && t !== K.T.DUNE) return;
     var up = Math.abs(dy) > Math.abs(dx); S.tracks.push({ x: a.x + (up ? side * 0.1 : 0), y: a.y + (up ? 0 : side * 0.06), up: up, snow: snow, rt: now }); if (S.tracks.length > 90) S.tracks.shift();
   });
+  // where someone has been pointed to
+  W.agents.forEach(function (a) { var g = a.guide; if (!g) return; var q = (tms / 1400) % 1; c.strokeStyle = '#ffe9a8'; c.lineWidth = 1; [q, 0.35].forEach(function (r, i) { c.globalAlpha = i ? 0.75 : 1 - q; c.beginPath(); c.ellipse(R.wx(g.x) * TS + 8, g.y * TS + 10, 3 + r * 7, 2 + r * 4, 0, 0, 6.3); c.stroke(); }); c.globalAlpha = 1; });
   // paths worn by going the same way every day
   var T = W.worn; if (T && R.cam.z > 0.9) for (var k0 in T) {
     var n0 = T[k0]; if (n0 < 7) continue; var tx = R.wx(k0 % W.w), ty = (k0 / W.w) | 0; if (tx < view.x0 || tx > view.x1 || ty < view.y0 || ty > view.y1) continue;
