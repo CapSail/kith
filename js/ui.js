@@ -7,8 +7,11 @@ U.GOALS = {
   drink: 'Get a drink', eat: 'Find food', sleep: 'Sleep', warm: 'Get warm', heal: 'Get well', talk: 'Be with the other', share: 'Share food', teach: 'Teach something',
   comfort: 'Comfort the other', watch: 'Watch and learn', gift: 'Give a gift', explore: 'Explore', experiment: 'Experiment', collect: 'Pick things up', make: 'Make something',
   fuel: 'Feed the fire', relight: 'Relight the fire', stock: 'Store food', art: 'Make art', music: 'Play music', cookdish: 'Invent a dish', garden: 'Plant', pray: 'Speak to the sky',
+  dream: 'Work on the dream', work: 'Build together', probe: 'Try the tool on something', fetch: 'See what fell', hunt: 'Hunt', fish: 'Go fishing', makeup: 'Make up', beacon: 'Light the tower', rescue: 'Fetch the other home',
   snare: 'Check the snare', voyage: 'Cross the sea', 'return': 'Go home across the sea', home: 'Go home', rest: 'Rest', wander: 'Wander', down: 'Collapsed'
 };
+for (var lg in K.LIFE) if (lg !== 'raise' && lg !== 'light') U.GOALS['l_' + lg] = K.LIFE[lg].name;
+U.GOALS.l_story = 'Tell a story';
 U.NEEDS = [['food', 'Food', '#e8a04a'], ['water', 'Water', '#5fb5e0'], ['energy', 'Energy', '#b39ae8'], ['warmth', 'Warmth', '#ff7a59'], ['health', 'Health', '#e05a6a'], ['social', 'Company', '#ffd25c'], ['fun', 'Fun', '#9ccf6a'], ['novelty', 'Newness', '#8fd3ff']];
 U.EMO = { joy: 'happy', fear: 'afraid', sad: 'sad', anger: 'cross', wonder: 'full of wonder', pride: 'proud', love: 'loving', lonely: 'lonely', disgust: 'queasy' };
 U.TRAIT = function (t) {
@@ -104,6 +107,11 @@ U.tab_mind = function (W, a) {
   h += '</div>';
   var last = a.thoughts[a.thoughts.length - 1];
   if (last) h += '<p class="th" style="margin-top:10px">' + K.esc(last.text) + '<small>' + K.agoText(W.t - last.t) + '</small></p>';
+  if (a.amb) {
+    var wk = a.amb.work && K.workOf(W), fr = wk ? K.workFrac(wk) : a.amb.work ? 1 : 1 - (a.amb.left == null ? a.amb.n0 || 1 : a.amb.left) / (a.amb.n0 || 1);
+    var nx = wk ? Object.keys(K.WORKS[wk.w].need).map(function (k) { return (wk.got[k] || 0) + ' of ' + K.WORKS[wk.w].need[k] + ' ' + K.iname(k) + 's'; }).join(', ') : a.amb.seek ? 'Something is missing. Still looking for it.' : a.amb.next ? 'There is something to work out first.' : a.recipes[a.amb.rid] ? 'Knows how now. Gathering what it takes.' : '';
+    h += '<h3>' + (a.amb.work ? 'Building together' : 'Dreaming of') + '</h3><div class="now amb"><b>' + K.esc(K.cap(K.ambText(W, a))) + '</b><span class="ab"><i style="width:' + Math.round(4 + K.clamp(fr, 0, 1) * 96) + '%"></i></span><span class="muted">' + K.esc(nx) + '</span></div>';
+  }
   h += '<h3>Weighing up</h3>';
   var mx = Math.max.apply(null, a.delib.map(function (d) { return d.u; }).concat([1]));
   h += a.delib.slice(0, 6).map(function (d) { return U.bar(K.esc(U.GOALS[d.g] || d.g), d.u / mx, d.g === (a.goal && a.goal.g) ? '#ffd25c' : '#4f8f8f', d.u.toFixed(1)); }).join('');
@@ -169,7 +177,6 @@ U.tab_words = function (W, a) {
   list.forEach(function (x) { x.g = K.glossOf(W, x.c); x.key = x.g.toLowerCase().replace(/^(the|a|an) /, ''); });
   var seen = {}; list.forEach(function (x) { seen[x.g] = (seen[x.g] || 0) + 1; });
   list.forEach(function (x) { if (seen[x.g] > 1 && /_/.test(x.c)) { x.g += ' (' + x.c.split('_').pop() + ')'; x.key = x.g.toLowerCase(); } }); // two berry bushes: say which
-  list.sort(function (p, q) { return p.key < q.key ? -1 : p.key > q.key ? 1 : 0; });
   list.sort(function (p, q) { return p.key < q.key ? -1 : p.key > q.key ? 1 : 0; }); // A to Z by meaning
   var shared = list.filter(function (x) { return x.sh; }).length;
   var h = '<p class="muted">Every word here was made up by one of them, listed A to Z by what it means. Gold words are shared: both use them. ' + shared + ' shared of ' + list.length + '.</p>';
@@ -190,7 +197,11 @@ U.tab_bond = function (W, a) {
   var own = K.ownName(W, a), oOwn = K.ownName(W, o);
   h += '<h3>Names</h3>' + (own || oOwn ? '<p>In their own language: ' + (own ? K.esc(K.nameOf(W, a)) + ' is <b>' + K.esc(own) + '</b>. ' : '') + (oOwn ? K.esc(on) + ' is <b>' + K.esc(oOwn) + '</b>.' : '') + '</p>' : '') + '<p>' + (me ? 'Calls ' + (a.look.fem ? 'herself' : 'himself') + ' <b>' + K.esc(me[0]) + '</b>. ' : 'Has no word for ' + (a.look.fem ? 'herself' : 'himself') + ' yet. ') + (them ? 'Calls ' + K.esc(on) + ' <b>' + K.esc(them[0]) + '</b>.' : '') + '</p>';
   h += '<h3>What they think ' + K.esc(on) + ' is like</h3><p class="muted">Seems ' + (a.om.estMood > 0.3 ? 'happy' : a.om.estMood < -0.3 ? 'unhappy' : 'alright') + (a.om.estHunger > 0.5 ? ', and hungry' : '') + '. Thinks ' + K.esc(on) + ' knows ' + Object.keys(a.om.knowsR).length + ' of the things they can make. Has been helped ' + a.om.helped + ' times.</p>';
-  var gifts = a.eps.filter(function (e) { return e.k === 'gift' || e.k === 'helped' || e.k === 'learn'; }).slice(-5).reverse();
+  if ((a.om.grudge || 0) > 0.05) h += '<p class="muted">Still sore from the quarrel.</p>';
+  var pet = K.petOf(W, a); if (pet) h += '<h3>A small friend</h3><p>' + K.esc(pet.nm) + ', a rabbit who chose to stay.</p>';
+  var leg = (W.legends || []).slice().sort(function (p, q) { return q.n - p.n; }).slice(0, 6);
+  if (leg.length) h += '<h3>Stories they tell</h3>' + leg.map(function (l) { return '<div class="mem' + (l.n >= 5 ? ' core' : '') + '">' + K.esc(K.cap(l.s)) + '<small>first told by ' + K.esc(K.nameOf(W, W.agents[l.by])) + ' · told ' + (l.n === 1 ? 'once' : l.n + ' times') + (l.n >= 5 ? ' · a legend now' : '') + '</small></div>'; }).join('');
+  var gifts = a.eps.filter(function (e) { return e.k === 'gift' || e.k === 'helped' || e.k === 'learn' || e.k === 'quarrel' || e.k === 'makeup' || e.k === 'together' || e.k === 'play'; }).slice(-6).reverse();
   if (gifts.length) h += '<h3>Moments together</h3>' + gifts.map(function (e) { return '<div class="mem">' + K.esc(e.txt) + '<small>Day ' + K.dayOf(e.t) + '</small></div>'; }).join('');
   h += '<h3>The sky</h3><p class="muted">' + (a.sky.b > 0.6 ? 'Believes the sky is watching over them, and talks to it.' : a.sky.b > 0.3 ? 'Has started to wonder about the sky.' : a.sky.b > 0.05 ? 'Once saw something fall from the sky.' : 'Has never thought about the sky.') + (a.sky.answered ? ' Thinks the sky has answered them ' + a.sky.answered + ' time' + (a.sky.answered > 1 ? 's' : '') + '.' : '') + '</p>';
   return h;
@@ -302,9 +313,9 @@ U.m_guide = function () {
   }), true);
   var dishes = W.dishes || [];
   if (dishes.length) h += '<p class="muted">Dishes they invented: ' + K.esc(K.listText(dishes.slice(-8))) + '</p>';
-  h += sec('Things built', Object.keys(K.STRUCTS).filter(function (k) { return k !== 'decor'; }).map(function (k) {
+  h += sec('Things built', Object.keys(K.STRUCTS).filter(function (k) { return k !== 'decor' && k !== 'work'; }).map(function (k) {
     var b = built[k];
-    var em = { fire: '🔥', kiln: '🏺', bed: '🛏', shelter: '⛺', hut: '🛖', rack: '🪵', quern: '🪨', snare: '🪤', cache: '🧺', raft: '🛶', bench: '🪑', chime: '🎐', shrine: '🗿' }[k] || '•';
+    var em = { fire: '🔥', kiln: '🏺', bed: '🛏', shelter: '⛺', hut: '🛖', rack: '🪵', quern: '🪨', snare: '🪤', cache: '🧺', raft: '🛶', bench: '🪑', chime: '🎐', shrine: '🗿', snowman: '⛄', sandcastle: '🏖️' }[k] || '•';
     return { em: em, name: K.cap(K.STRUCTS[k].name), ok: !!b, note: b ? 'First on day ' + K.dayOf(b.t) + (A[b.by] ? ', by ' + K.nameOf(W, A[b.by]) : '') : '' };
   }));
   var tools = Object.keys(K.ITEMS).filter(function (id) { return K.ITEMS[id].tool; });
@@ -340,8 +351,11 @@ U.m_photo = function () {
 };
 U.m_story = function () {
   var W = K.W;
-  var h = W.log.slice().reverse().map(function (e) { return '<div class="log ' + e.kind + '">' + K.esc(e.text) + '<small>Day ' + K.dayOf(e.t) + ', ' + K.fmtTime(e.t) + '</small></div>'; }).join('');
+  var big = U.storyAll !== true, list = big ? W.miles || [] : W.log, day = -1;
+  var h = '<div class="seg"><button data-s="1"' + (big ? ' class="on"' : '') + '>The big moments</button><button data-s="0"' + (big ? '' : ' class="on"') + '>Everything lately</button></div>';
+  h += list.slice().reverse().map(function (e) { var d = K.dayOf(e.t), head = big && d !== day ? '<div class="wordL">Day ' + d + '</div>' : ''; day = d; return head + '<div class="log ' + e.kind + '">' + K.esc(e.text) + '<small>' + (big ? '' : 'Day ' + d + ', ') + K.fmtTime(e.t) + '</small></div>'; }).join('');
   U.overlay('The story so far', h);
+  $('ovBody').querySelectorAll('.seg button').forEach(function (b) { b.onclick = function () { U.storyAll = b.dataset.s === '0'; U.m_story(); }; });
 };
 U.m_book = function () {
   var W = K.W, A = W.agents;
@@ -359,17 +373,21 @@ U.m_book = function () {
 U.m_island = function () {
   var W = K.W;
   var shared = K.sharedWords(W).length;
-  var counts = {}; W.structs.forEach(function (s) { counts[s.type] = (counts[s.type] || 0) + 1; });
+  var counts = {}; W.structs.forEach(function (s) { if (s.type !== 'work') counts[s.type] = (counts[s.type] || 0) + 1; });
   var h = '<div class="now">Day ' + K.dayOf(W.t) + ', year ' + K.yearOf(W.t) + '. ' + K.cap(K.SEASONS[K.seasonOf(W.t)]) + ', ' + W.weather.k + ', ' + Math.round(W.temp) + '°.</div>';
   h += '<h3>Their language</h3><p>' + shared + ' shared words.</p>';
   h += '<h3>Things built</h3><p>' + (Object.keys(counts).map(function (k) { return counts[k] + ' ' + K.STRUCTS[k].name + (counts[k] > 1 ? 's' : ''); }).join(', ') || 'Nothing yet.') + '</p>';
+  var works = W.structs.filter(function (s) { return s.type === 'work'; });
+  if (works.length) h += '<h3>Great works</h3>' + works.map(function (s) { return '<div class="now amb" style="margin-bottom:6px"><b>' + K.esc(K.cap(K.WORKS[s.w].name)) + '</b>' + (s.done ? ' <span class="muted">finished on day ' + K.dayOf(s.done) + (s.of ? ', in memory of ' + K.esc(s.of) : '') + '</span>' : '<span class="ab"><i style="width:' + Math.round(4 + K.workFrac(s) * 96) + '%"></i></span>') + '</div>'; }).join('');
+  if ((W.stars || []).length) h += '<h3>Shapes in their stars</h3><p>' + K.esc(K.cap(K.listText(W.stars.map(function (s) { return s.n; })))) + '.</p>';
+  if (W.skim) h += '<h3>Best stone skip</h3><p>' + W.skim.n + ' skips, by ' + K.esc(K.nameOf(W, W.agents[W.skim.by])) + ' on day ' + K.dayOf(W.skim.t) + '.</p>';
   h += '<h3>Gifts the sky can give</h3><p>' + W.gifts + ' now. One more gathers each morning, up to five.</p>';
   U.overlay('The island', h);
 };
 U.m_how = function () {
   U.overlay('How to play', '<p>This is not a game you win. Two people live here, and they think for themselves. Each one has needs, moods, memories, dreams, plans and a personality. They learn by trying things, by watching each other, and by talking. They start with no words, so they make up words and slowly come to share them.</p>' +
     '<h3>Watching</h3><p>Drag to move around. Pinch or double-tap to zoom. Tap a person, or one of the cards at the bottom, to open their mind. Press and hold a person to give them a pat. Tap anything else to see what it is. ⌖ finds them again. Tap a message at the top to go to whoever it is about.</p>' +
-    '<h3>Their minds</h3><p><b>Mind</b> shows what they want right now and the plan they have made, and what else they were weighing up. <b>Thoughts</b> is their inner voice. <b>Memory</b> is what they will keep. <b>Knows</b> is everything they can make. <b>Words</b> is their language. <b>Bond</b> is how they feel about each other.</p>' +
+    '<h3>Their minds</h3><p><b>Mind</b> shows what they want right now and the plan they have made, and what else they were weighing up. <b>Thoughts</b> is their inner voice. <b>Memory</b> is what they will keep. <b>Knows</b> is everything they can make. <b>Words</b> is their language. <b>Bond</b> is how they feel about each other. <b>Brain</b> is a picture of the whole mind at work.</p><p>Each of them usually has a dream: one far-off thing they work toward for days. You can see it under <b>Mind</b>. Whispering the right things to them can help.</p>' +
     '<h3>The sky</h3><p>You are the sky. Tap ✦ to drop a gift, whisper an idea, send rain or sunshine, a warm wind, a rainbow, a falling star, or lightning. Each power needs time to come back. If they come to believe in you, they may start to leave you gifts too.' + ' You can also speak to them: tap a person, then Speak.' + '</p>' +
     '<h3>Time</h3><p>A day lasts six minutes at 1×. Use 10× or 30× to let seasons pass. The island only lives while the game is open. Close it and time stops until you come back.</p>');
 };
@@ -403,9 +421,9 @@ U.peek = function (W, x, y, sx, sy) {
   var o = K.objAt(W, x, y);
   if (o) { var n = K.OBJ_NAMES[o.k] || o.k; if (o.k.indexOf('bush') === 0 || o.k === 'tree_fruit' || o.k === 'tree_oak' || o.k === 'grain' || o.k === 'nest') n += (o.f >= 1 ? ' · ' + Math.floor(o.f) + ' ripe' : ' · none ripe'); lines.push(n); }
   var s = K.structAt(W, x, y);
-  if (s) { var sn = K.STRUCTS[s.type].name + (s.fuel != null ? (s.fuel > 0 ? ' · burning' : ' · cold') : '') + (s.caught ? ' · caught something' : ''); lines.push(sn + ' · made by ' + K.nameOf(W, W.agents[s.by] || W.agents[0])); if (s.item) lines.push(K.iname(s.item)); if (s.inv && s.inv.length) lines.push('holds ' + s.inv.length + ' things'); }
+  if (s) { var sn = (s.type === 'work' ? K.WORKS[s.w].name + (s.done ? '' : ' · ' + Math.round(K.workFrac(s) * 100) + '% built') : K.STRUCTS[s.type].name) + (s.fuel != null ? (s.fuel > 0 ? ' · burning' : ' · cold') : '') + (s.caught ? ' · caught something' : ''); lines.push(sn + ' · made by ' + K.nameOf(W, W.agents[s.by] || W.agents[0])); if (s.item) lines.push(K.iname(s.item)); if (s.inv && s.inv.length) lines.push('holds ' + s.inv.length + ' things'); }
   var g = K.groundAt(W, x, y); if (g.length) lines.push('On the ground: ' + K.listText(g.slice(0, 4).map(K.iname)));
-  W.animals.forEach(function (an) { if (Math.round(an.x) === x && Math.round(an.y) === y) lines.push('A ' + an.k); });
+  W.animals.forEach(function (an) { if (Math.round(an.x) === x && Math.round(an.y) === y) lines.push(an.nm ? an.nm + ' the rabbit · ' + K.nameOf(W, W.agents[an.tame]) + '\'s friend' : 'A ' + an.k); });
   var el = $('peek'); el.innerHTML = lines.map(function (l) { return K.esc(l); }).join('<br>');
   el.style.left = Math.min(window.innerWidth - 250, sx + 10) + 'px'; el.style.top = Math.max(70, sy - 60) + 'px';
   el.hidden = false; clearTimeout(U._pk); U._pk = setTimeout(function () { el.hidden = true; }, 2600);

@@ -283,7 +283,7 @@ M.tap = function (sx, sy) {
 // ---------- toasts from the story
 K.onLog = function (e) {
   if (!K.UI.toast || M.catching) return;
-  var show = { discovery: 1, love: 1, sky: 1, name: 1, word: 1, danger: 1, make: 1 };
+  var show = { discovery: 1, love: 1, sky: 1, name: 1, word: 1, danger: 1, make: 1, hope: 1, wonder: 1 };
   if (show[e.kind]) K.UI.toast(e.text, e.kind === 'make' ? 'discovery' : e.kind, e.who);
 };
 R.autoCam = true;
@@ -370,6 +370,7 @@ K.Talk.ask = async function (W, a, text) {
     'Belief in the sky: ' + (a.sky.b > 0.6 ? 'strong, they talk to it' : a.sky.b > 0.25 ? 'growing' : a.sky.b > 0.05 ? 'faint' : 'none; this is the first time') + '.',
     'Doing now: ' + a.doing + '. Feeling: ' + (emos.join(', ') || 'calm') + '. Needs (0-1): food ' + a.needs.food.toFixed(2) + ', water ' + a.needs.water.toFixed(2) + ', energy ' + a.needs.energy.toFixed(2) + ', warmth ' + a.needs.warmth.toFixed(2) + '.',
     'The other person: ' + K.nameOf(W, o) + ', they are ' + U.bond(a.om.aff) + '.',
+    'What they dream of making: ' + (K.ambText(W, a) || 'nothing yet') + '.' + (K.petOf(W, a) ? ' They have a tame rabbit called ' + K.petOf(W, a).nm + '.' : '') + ((a.om.grudge || 0) > 0.1 ? ' They have just quarrelled and are still sore.' : ''),
     'Day ' + K.dayOf(W.t) + ', ' + K.SEASONS[K.seasonOf(W.t)] + ', ' + K.fmtTime(W.t) + ', ' + W.weather.k + '.',
     'Lasting memories:', core.join('\n') || '- none',
     'Recent:', recent.join('\n') || '- none',

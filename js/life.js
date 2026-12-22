@@ -169,7 +169,7 @@ K.maybeWork = function (W, a) {
     var x = K.ri(3, W.w - 4), y = K.ri(3, W.h - 4), i = K.idx(W, x, y);
     if (!a.seen[i] || W.zone[i] === 6 || !K.walkable(W, x, y) || W.ter[i] === K.T.MARSH || W.ter[i] === K.T.STREAM || W.structs.some(function (s) { return K.dist(s.x, s.y, x, y) < 3.2; })) continue;
     if (!K.reachable(W, a.x, a.y, x, y)) continue;
-    var dh = K.dist(x, y, a.home.x, a.home.y), sc = id === 'tower' ? -K.dist(x, y, W.islet.x, W.islet.y) - dh * 0.3 : -Math.abs(dh - 7) + (W.ter[i] === K.T.MEADOW || W.ter[i] === K.T.GRASS ? 2 : 0);
+    var dh = K.dist(x, y, a.home.x, a.home.y), sc = id === 'tower' ? -(W.islet.x > W.w / 2 ? x : W.w - x) - dh * 0.3 : -Math.abs(dh - 7) + (W.ter[i] === K.T.MEADOW || W.ter[i] === K.T.GRASS ? 2 : 0);
     if (sc > bs) { bs = sc; site = { x: x, y: y }; }
   }
   if (!site) return false;
